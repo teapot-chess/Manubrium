@@ -9,7 +9,7 @@
 //
 // The rule for plain http is the one of src/link.ts: only to an address
 // that cannot leave the building. The PIN is sent once, to the box, and is
-// not kept; the token it answers is, in the vault.
+// not kept; the token it answers is, in the vault and nowhere else.
 
 import { OfflineError, type FetchLike } from "./api";
 import { currentLanguage, t as tr } from "./i18n";
@@ -18,7 +18,7 @@ import type { KeyValue } from "./queue";
 
 /** The port an Alnasl box listens on when the address does not say. */
 export const BOX_PORT = 4040;
-export const BOX_KEY = "manubrium.box.v1";
+export const BOX_KEY = "manubrium.boxes.v1";
 const PREFIX = "/api/phone/v1";
 const TIMEOUT_MS = 8000;
 
@@ -290,33 +290,77 @@ export function boxClient(base: string, token: string | null, fetchImpl: FetchLi
   };
 }
 
-// --- the box this phone is signed in to ---------------------------------------
+// --- the boxes this phone knows -----------------------------------------------
 
 export interface SavedBox {
+  /** The box's address, which is also what tells saved boxes apart. */
   base: string;
-  name: string;
-  token: string;
+  /** What the arbiter calls it. */
+  label: string;
+  /** What the box called itself when it was signed in to. */
+  boxName: string;
+  /**
+   * What gets back in: the box's token (30 days, or until its PIN changes).
+   * Never the PIN. Null once the box has refused it.
+   */
+  token: string | null;
 }
 
-/** One box at a time, in the vault: a phone is in one hall. */
+export interface Boxes {
+  boxes: SavedBox[];
+  /** The one used last. */
+  last: string | null;
+}
+
+/**
+ * The saved boxes, as one item in the vault: names, addresses and tokens.
+ * `kv` has to be the vault itself, with no fallback to plain storage.
+ */
 export function boxStore(kv: KeyValue) {
-  return {
-    async get(): Promise<SavedBox | null> {
-      const raw = await kv.get(BOX_KEY);
-      if (!raw) return null;
-      try {
-        const box = JSON.parse(raw) as Partial<SavedBox>;
-        if (typeof box.base !== "string" || typeof box.token !== "string" || !box.token) return null;
+  async function all(): Promise<Boxes> {
+    const raw = await kv.get(BOX_KEY);
+    const none: Boxes = { boxes: [], last: null };
+    if (!raw) return none;
+    try {
+      const held = JSON.parse(raw) as Partial<Boxes>;
+      if (!Array.isArray(held.boxes)) return none;
+      const boxes = held.boxes.flatMap((b: Partial<SavedBox>) => {
         // Storage can be edited, and the rule for plain http holds on every load.
-        const checked = readBoxAddress(box.base);
-        if ("problem" in checked) return null;
-        return { base: box.base, token: box.token, name: typeof box.name === "string" ? box.name : "Alnasl" };
-      } catch {
-        return null;
-      }
+        if (!b || typeof b.base !== "string" || "problem" in readBoxAddress(b.base)) return [];
+        const boxName = typeof b.boxName === "string" && b.boxName ? b.boxName : "Alnasl";
+        const label = typeof b.label === "string" && b.label ? b.label : boxName;
+        return [{ base: b.base, label, boxName, token: typeof b.token === "string" && b.token ? b.token : null }];
+      });
+      return { boxes, last: boxes.some((b) => b.base === held.last) ? held.last! : null };
+    } catch {
+      return none;
+    }
+  }
+
+  const write = (next: Boxes) => kv.set(BOX_KEY, JSON.stringify(next));
+  const change = async (base: string, patch: Partial<SavedBox>) => {
+    const held = await all();
+    await write({ ...held, boxes: held.boxes.map((b) => (b.base === base ? { ...b, ...patch } : b)) });
+  };
+
+  return {
+    all,
+    /** Adds a box, or replaces the one at its address, and makes it the last used. */
+    async save(box: SavedBox) {
+      const held = await all();
+      const known = held.boxes.some((b) => b.base === box.base);
+      await write({ boxes: known ? held.boxes.map((b) => (b.base === box.base ? box : b)) : [...held.boxes, box], last: box.base });
     },
-    set: (box: SavedBox) => kv.set(BOX_KEY, JSON.stringify(box)),
-    clear: () => kv.set(BOX_KEY, ""),
+    async used(base: string) {
+      await write({ ...(await all()), last: base });
+    },
+    rename: (base: string, label: string) => change(base, { label }),
+    /** The box refused the token: the entry stays, the secret goes. */
+    dropToken: (base: string) => change(base, { token: null }),
+    async forget(base: string) {
+      const held = await all();
+      await write({ boxes: held.boxes.filter((b) => b.base !== base), last: held.last === base ? null : held.last });
+    },
   };
 }
 

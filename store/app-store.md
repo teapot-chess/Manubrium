@@ -35,7 +35,7 @@ HOLD TO ENTER
 A result is entered by holding its button for a second, with a tap from the phone when it locks. A pocket, an elbow or a brushed screen enters nothing.
 
 HALL BOARDS
-With Alnasl in the hall, what each electronic board saw sits small beside its pairing, in red when it disagrees with the result entered. A board never enters a result; the arbiter does.
+With Alnasl in the hall, what each electronic board saw sits small beside its pairing, in red when it disagrees with the result entered. A board never enters a result; the arbiter does. On the hall's network the phone also works the Alnasl box itself: number the boards by touching them, link them to pairings, follow the round and repair a game.
 
 HALL APPS
 See which print stations and announcers are online, reprint the round, start the countdown, or announce something without walking to the other end of the hall. It needs the server; a station that is off stays off, and the app says so.
@@ -44,7 +44,7 @@ SEVERAL SERVERS, ONE APP
 Connect to as many OpenPairings servers as you work with. A connect code on your account page links the phone in one scan; each phone gets its own token, which the account page can revoke.
 
 PLAIN AND OFFLINE-FIRST
-No sign-up, no analytics, no account of its own. The app talks only to the servers you add and stores only what it needs to reach them. It follows the phone's light or dark setting.
+No sign-up, no analytics, no account of its own. The app talks to the servers you add and to the hall boxes you connect it to, and stores only what it needs to reach them (the Android app from GitHub also checks GitHub for updates). It follows the phone's light or dark setting.
 
 Manubrium needs an OpenPairings server (version 0.101 or later) and an account on it. The server, and its documentation, are at pairings.cloud..
 
@@ -76,6 +76,12 @@ Tournaments run from the arbiter's laptop through the cloud: the app says so at 
 **Wat is er nieuw** (volgende versie, ontwerp, NL):
 Toernooien die vanaf de laptop van de arbiter via de cloud lopen: de app zegt het bovenaan, en alles werkt nog vanaf de telefoon. Elke wijziging gaat naar de laptop, staat als "verstuurd, wacht op de tafel" tot de laptop antwoordt, en daarna als gedaan of geweigerd, in de woorden van de tafel; stelt de tafel eerst een vraag, dan stelt de telefoon ze. Uitslagen en incidenten wachten op dezelfde manier in de wachtrij. In de zaal, op het netwerk van de zaal, praat de telefoon rechtstreeks met de laptop, en via de cloud als de laptop niet antwoordt; de balk bovenaan zegt welke weg ("Verbonden met de laptop in de zaal" of "Via de cloud"), en een wijziging die beide wegen nam, gebeurt toch maar één keer.
 
+**What's new** (1.8.0):
+Work the hall's Alnasl box from the phone (Alnasl 0.33.0 or later): scan its code, number the boards by touching them, link them to pairings, follow the round and repair a game. Several boxes are remembered, without the PIN. Also fixes "No board connected" for a box connected with an account code.
+
+**Wat is er nieuw** (1.8.0, NL):
+Bedien het Alnasl-kastje van de zaal vanaf de telefoon (Alnasl 0.33.0 of nieuwer): scan de code, nummer de borden door ze aan te raken, koppel ze aan paringen, volg de ronde en herstel een partij. Meerdere kastjes worden onthouden, zonder de pincode. Ook opgelost: "Geen bord verbonden" bij een kastje op een accountcode.
+
 **Support URL:** https://pairings.cloud/help
 **Marketing URL:** https://pairings.cloud
 **Privacy policy URL:** https://pairings.cloud/help/manubrium-privacy
@@ -84,7 +90,7 @@ Toernooien die vanaf de laptop van de arbiter via de cloud lopen: de app zegt he
 **Age rating:** none of the content descriptors apply; 4+.
 
 **App Review notes:**
-The app needs an OpenPairings account. A review account with a small running tournament: *(server URL, email, password, to be filled in before submission)*. Sign in on that server in a browser, open Account > Manubrium app > Connect a phone, and scan the QR code with the app, or paste the link under it into "Add a server". The camera is used for that QR code and for incident photos; the local-network prompt only appears for a server on a private address, or for a tournament run from a laptop in the hall, which the phone reaches on the hall's network.
+The app needs an OpenPairings account. A review account with a small running tournament: *(server URL, email, password, to be filled in before submission)*. Sign in on that server in a browser, open Account > Manubrium app > Connect a phone, and scan the QR code with the app, or paste the link under it into "Add a server". The camera is used for that QR code and for incident photos; the local-network prompt only appears for a server on a private address, or for a tournament run from a laptop in the hall, which the phone reaches on the hall's network, or for the hall's Alnasl box (a device that runs electronic chess boards). Connecting to a box is optional and needs that hardware; its screen opens from "Connect to the hall box". The camera also reads the box's QR code.
 
 ## App privacy (the questionnaire)
 

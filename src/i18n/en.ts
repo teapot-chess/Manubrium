@@ -1034,7 +1034,6 @@ export const en = {
   "box.other": "Another box",
   "box.no_api": "This Alnasl is too old to be worked from the app. Its own web page does everything.",
   "box.open_web": "Open the box's web page",
-  "box.disconnect": "Disconnect",
   "box.look_only": "This sign-in may look, not change.",
   "box.err.signed_out": "The box no longer accepts this phone. Sign in again.",
   "box.err.gone": "The box no longer has that.",
@@ -1186,6 +1185,15 @@ export const en = {
   "box.ask.set_fen.text": "{fen}",
   "box.ask.set_fen.yes": "Set it",
   "boards.other_code": "Reporting on another code",
+  "box.saved": "Saved boxes",
+  "box.add_box": "Add a box",
+  "box.needs_sign_in": "sign in again",
+  "box.forget": "Forget",
+  "box.forget_title": "Forget {name}?",
+  "box.forget_text": "The box leaves this list and its sign-in is deleted from this phone. To use it again you scan its code, or type its address and PIN.",
+  "box.label_label": "Your name for this box",
+  "box.saved_fine": "The PIN is not kept. A sign-in lasts 30 days, or until the box's PIN changes; after that the box asks once more.",
+  "box.err.vault": "The phone's secure storage cannot be used, so this box's sign-in is not kept.",
 };
 
 export type Key = keyof typeof en;

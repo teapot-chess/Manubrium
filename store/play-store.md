@@ -24,7 +24,7 @@ Manubrium is the phone companion to OpenPairings, the open tournament manager fo
 
 <b>Several servers, one app.</b> Connect to as many OpenPairings servers as you work with. A connect code on your account page links the phone in one scan; each phone gets its own token, which the account page can revoke.
 
-<b>Plain and offline-first.</b> No sign-up, no analytics, no account of its own. The app talks only to the servers you add and stores only what it needs to reach them. It follows the phone's light or dark theme.
+<b>Plain and offline-first.</b> No sign-up, no analytics, no account of its own. The app talks to the servers you add and to the hall boxes you connect it to, and stores only what it needs to reach them. It follows the phone's light or dark theme.
 
 Manubrium needs an OpenPairings server (version 1.0 or later) with the mobile API switched on, and an account on it. The server and its documentation are at pairings.cloud..
 
@@ -40,6 +40,9 @@ First release: results, incidents, pairing, publishing, standings and players, w
 **Release notes** (500, 1.3.0):
 Team events from the phone: match details with line-ups and forfeits, a Teams tab, team standings and board prizes, sharing the team table. Every result is entered by holding its button for a second, with a buzz when it locks. Team events need OpenPairings 0.150 or later.
 
+**Release notes** (500, 1.8.0):
+Work the hall's Alnasl box from the phone (Alnasl 0.33.0 or later): scan its code, number the boards by touching them, link them to pairings, follow the round and repair a game. Several boxes are remembered, without the PIN. Also fixes "No board connected" for a box connected with an account code.
+
 ## Policy forms
 
 **Data safety**
@@ -49,11 +52,13 @@ Team events from the phone: match details with line-ups and forfeits, a Teams ta
 - Is all of the user data collected by the app encrypted in transit?
   **Yes** - HTTPS to any server not on the hall's own network; plain http
   is accepted only for private addresses (10/8, 172.16/12, 192.168/16,
-  link-local, `.local`), where the server is in the same room.
+  link-local, `.local`), where the server, or the hall's Alnasl box, is in
+  the same room.
 - Do you provide a way for users to request that their data is deleted?
   **Yes** - removing the server in the app deletes the phone's token
   (the account page on the server also revokes it); uninstalling the app
-  deletes everything it stored on the phone. The app opts out of Android
+  deletes everything it stored on the phone, and forgetting a hall box
+  deletes its sign-in. The app opts out of Android
   backup (`allowBackup="false"`), so nothing is copied to Google. Results
   and incidents already sent live on the server, whose operator can delete
   them; the account is the server's to delete.
@@ -67,7 +72,8 @@ Team events from the phone: match details with line-ups and forfeits, a Teams ta
 | Personal info | No (the server shows the account's name/email to the app; the app sends none) | - | - | - | - |
 
 "Collected" here means sent to the OpenPairings server the user added;
-there is no other recipient. The device token is issued by that server
+there is no other recipient, apart from what the user does on a hall box
+they connect to, which goes to that device on their own network. The device token is issued by that server
 and stays in the phone's keystore. Two Google libraries are in the app:
 Firebase Cloud Messaging, which delivers the notifications the user
 switched on (its token goes to the user's servers, which delete it when

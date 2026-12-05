@@ -59,6 +59,16 @@ export const secureStorage: KeyValue = secureKeyValue({
   warn: (message, error) => console.warn(message, error),
 });
 
+/**
+ * The vault and nothing else, for secrets that must never land in plain
+ * storage: where the vault fails, so does the call. A browser has no vault,
+ * and keeps them only for as long as the page lives.
+ */
+const memory = new Map<string, string>();
+export const vaultOnly: KeyValue = native
+  ? { get: (key) => vault.getItem(key), set: (key, value) => vault.setItem(key, value) }
+  : { get: async (key) => memory.get(key) ?? null, set: async (key, value) => void memory.set(key, value) };
+
 /** What the account page will list this phone as. */
 export async function deviceName(): Promise<string> {
   try {

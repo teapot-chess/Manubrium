@@ -3,6 +3,9 @@
 // boards by touching them, link them, follow the round, repair a game
 // (BoxBoard.tsx). It talks to the box and to nothing else (src/box.ts).
 //
+// The boxes signed in to are kept (BoxList.tsx), so that the PIN is typed
+// once and not every club evening.
+//
 // Polled every two seconds while this screen is open and the app is in the
 // foreground: a touched board has to light up while the piece is still in
 // the arbiter's hand.
@@ -24,21 +27,24 @@ import {
   type BoxPorts,
   type BoxState,
   type BoxTournament,
+  type Boxes,
   type SavedBox,
 } from "../box";
 import { buzz } from "../haptics";
 import { t as tr, type Key } from "../i18n";
 import { stateLabel, stateTone } from "../liveBoards";
-import { native, scanQr, secureStorage } from "../platform";
+import { native, scanQr, vaultOnly } from "../platform";
 import { poll, watchForeground, type Foreground } from "../poll";
 import type { Ctx } from "./App";
 import { BoxBoardSheet } from "./BoxBoard";
+import { BoxList } from "./BoxList";
 import { describeError, Empty, Loading, Notice, resultLabel, Sheet, TopBar } from "./common";
 import { MiniBoard } from "./LiveBoards";
 import "./liveBoards.css";
 import "./box.css";
 
-const store = boxStore(secureStorage);
+// Looked up at the call, not at import: this screen is imported by screens that never open it.
+const store = boxStore({ get: (key) => vaultOnly.get(key), set: (key, value) => vaultOnly.set(key, value) });
 
 /** The box client words its own "no answer": describeError would speak of the server. */
 const say = (e: unknown) => (e instanceof OfflineError ? e.message : describeError(e));
@@ -54,6 +60,7 @@ export interface BoxScreenProps {
 
 type Stage =
   | { at: "loading" }
+  | { at: "list" }
   | { at: "address" }
   | { at: "pin"; address: BoxAddress; name: string }
   | { at: "no_api"; page: string }
@@ -61,6 +68,7 @@ type Stage =
 
 export function BoxScreen(props: BoxScreenProps) {
   const [stage, setStage] = useState<Stage>({ at: "loading" });
+  const [known, setKnown] = useState<Boxes>({ boxes: [], last: null });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const close = useRef(props.onClose);
@@ -68,22 +76,70 @@ export function BoxScreen(props: BoxScreenProps) {
 
   useEffect(() => pushBack(() => close.current(), "screen"), []);
 
-  useEffect(() => {
-    if (props.initial) {
-      setStage({ at: "address" });
-      void connect(props.initial);
-      return;
+  /** The saved boxes as they are now; a vault that cannot be read says so. */
+  async function reload(): Promise<Boxes> {
+    try {
+      const held = await store.all();
+      setKnown(held);
+      return held;
+    } catch {
+      setError(tr("box.err.vault"));
+      return { boxes: [], last: null };
     }
-    store.get().then(
-      (box) => setStage(box ? { at: "hall", box } : { at: "address" }),
-      () => setStage({ at: "address" }),
-    );
+  }
+
+  useEffect(() => {
+    void (async () => {
+      const held = await reload();
+      if (props.initial) {
+        setStage({ at: "address" });
+        await connect(props.initial);
+      } else if (held.boxes.length === 1 && held.boxes[0].token) {
+        // The one box this phone knows: straight in.
+        setStage({ at: "list" });
+        await openSaved(held.boxes[0]);
+      } else {
+        setStage({ at: held.boxes.length ? "list" : "address" });
+      }
+    })();
   }, []);
 
-  async function remember(base: string, token: string, name: string) {
-    const box = { base, token, name };
-    await store.set(box);
+  async function enter(box: SavedBox) {
+    await store.used(box.base).catch(() => undefined);
     setStage({ at: "hall", box });
+  }
+
+  /** Signed in: kept for next time, under the arbiter's own name for it if it has one. */
+  async function remember(base: string, token: string, name: string) {
+    const held = await store.all().catch(() => null);
+    const before = held?.boxes.find((b) => b.base === base);
+    const label = before && before.label !== before.boxName ? before.label : name;
+    const box = { base, label, boxName: name, token };
+    // A vault that refuses leaves this visit working and nothing behind.
+    await store.save(box).catch(() => setError(tr("box.err.vault")));
+    await reload();
+    setStage({ at: "hall", box });
+  }
+
+  // What answers at the address is asked first, without the token: another
+  // network's device on the same address is not handed it.
+  async function reach(address: BoxAddress, saved: SavedBox | undefined) {
+    setBusy(true);
+    try {
+      const info = await boxClient(address.base, null).info();
+      if (address.code && info.sign_in === "code") await remember(address.base, await boxClient(address.base, null).signIn({ code: address.code }), info.name);
+      else if (saved?.token && info.name === saved.boxName) await enter(saved);
+      else if (info.sign_in === "pin") setStage({ at: "pin", address, name: info.name });
+      else {
+        setStage({ at: "address" });
+        setError(tr("box.needs_code"));
+      }
+    } catch (e) {
+      if (e instanceof NoBoxApi) setStage({ at: "no_api", page: address.page });
+      else setError(say(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function connect(text: string) {
@@ -93,19 +149,13 @@ export function BoxScreen(props: BoxScreenProps) {
       setError(tr(`box.address.${address.problem}` as Key));
       return;
     }
-    setBusy(true);
-    try {
-      const client = boxClient(address.base, null);
-      const info = await client.info();
-      if (info.sign_in === "pin") setStage({ at: "pin", address, name: info.name });
-      else if (address.code) await remember(address.base, await client.signIn({ code: address.code }), info.name);
-      else setError(tr("box.needs_code"));
-    } catch (e) {
-      if (e instanceof NoBoxApi) setStage({ at: "no_api", page: address.page });
-      else setError(say(e));
-    } finally {
-      setBusy(false);
-    }
+    const held = await store.all().catch(() => null);
+    await reach(address, held?.boxes.find((b) => b.base === address.base));
+  }
+
+  async function openSaved(box: SavedBox) {
+    setError(null);
+    await reach({ base: box.base, page: box.base }, box);
   }
 
   async function signIn(address: BoxAddress, name: string, pin: string) {
@@ -120,17 +170,41 @@ export function BoxScreen(props: BoxScreenProps) {
     }
   }
 
-  async function leave(box: SavedBox, signedOut: boolean) {
-    // The box is told when it can be; the token is forgotten either way.
-    if (!signedOut) await boxClient(box.base, box.token).signOut().catch(() => undefined);
-    await store.clear();
-    setStage({ at: "address" });
-    setError(signedOut ? tr("box.err.signed_out") : null);
+  /** The box refused the token: the entry stays, and the way back in is asked. */
+  async function refused(box: SavedBox) {
+    await store.dropToken(box.base).catch(() => undefined);
+    await reload();
+    setStage({ at: "list" });
+    await reach({ base: box.base, page: box.base }, undefined);
+    setError(tr("box.err.signed_out"));
   }
+
+  async function forget(box: SavedBox) {
+    setError(null);
+    // The box is told when it can be reached; the token goes either way.
+    if (box.token) void boxClient(box.base, box.token).signOut().catch(() => undefined);
+    try {
+      await store.forget(box.base);
+    } catch {
+      setError(tr("box.err.vault"));
+    }
+    const held = await reload();
+    setStage({ at: held.boxes.length ? "list" : "address" });
+  }
+
+  async function rename(box: SavedBox, label: string) {
+    await store.rename(box.base, label).catch(() => setError(tr("box.err.vault")));
+    await reload();
+  }
+
+  const toList = () => {
+    setError(null);
+    setStage({ at: known.boxes.length ? "list" : "address" });
+  };
 
   return (
     <div class="live-screen" id="box-screen">
-      <TopBar title={stage.at === "hall" ? stage.box.name : tr("box.title")} subtitle={stage.at === "hall" ? stage.box.base : undefined} onBack={props.onClose} backLabel={tr("common.back")} />
+      <TopBar title={stage.at === "hall" ? stage.box.label : tr("box.title")} subtitle={stage.at === "hall" ? stage.box.base : undefined} onBack={props.onClose} backLabel={tr("common.back")} />
       <main class="content">
         {error && (
           <Notice kind="error" onClose={() => setError(null)}>
@@ -138,21 +212,53 @@ export function BoxScreen(props: BoxScreenProps) {
           </Notice>
         )}
         {stage.at === "loading" && <Loading />}
-        {stage.at === "address" && <AddressForm busy={busy} onGo={connect} />}
-        {stage.at === "pin" && <PinForm name={stage.name} busy={busy} onGo={(pin) => signIn(stage.address, stage.name, pin)} onOther={() => setStage({ at: "address" })} />}
+        {stage.at === "list" && (
+          <BoxList
+            boxes={known.boxes}
+            busy={busy}
+            onOpen={openSaved}
+            onRename={rename}
+            onForget={forget}
+            onAdd={() => {
+              setError(null);
+              setStage({ at: "address" });
+            }}
+          />
+        )}
+        {stage.at === "address" && (
+          <>
+            <AddressForm busy={busy} onGo={connect} />
+            {known.boxes.length > 0 && (
+              <button type="button" class="btn ghost block" id="box-saved" onClick={toList}>
+                {tr("box.saved")}
+              </button>
+            )}
+          </>
+        )}
+        {stage.at === "pin" && <PinForm name={stage.name} busy={busy} onGo={(pin) => signIn(stage.address, stage.name, pin)} onOther={toList} />}
         {stage.at === "no_api" && (
           <div id="box-no-api">
             <Notice kind="info">{tr("box.no_api")}</Notice>
             <a class="btn primary block" id="box-open-web" href={stage.page} target="_blank" rel="noopener">
               {tr("box.open_web")}
             </a>
-            <button type="button" class="btn block" id="box-other" onClick={() => setStage({ at: "address" })}>
+            <button type="button" class="btn block" id="box-other" onClick={toList}>
               {tr("box.other")}
             </button>
           </div>
         )}
         {stage.at === "hall" && (
-          <Hall key={stage.box.base + stage.box.token} box={stage.box} tournament={props.tournament} foreground={props.foreground} onLeave={(signedOut) => leave(stage.box, signedOut)} />
+          <Hall
+            key={stage.box.base + stage.box.token}
+            box={stage.box}
+            tournament={props.tournament}
+            foreground={props.foreground}
+            onSignedOut={() => refused(stage.box)}
+            onSwitch={() => {
+              setError(null);
+              setStage({ at: "list" });
+            }}
+          />
         )}
       </main>
     </div>
@@ -232,7 +338,7 @@ interface Ask {
 /** One action: runs it, says what the box said, asks the box again. */
 export type Act = (run: () => Promise<BoxAnswer>) => Promise<BoxAnswer | null>;
 
-function Hall(props: { box: SavedBox; tournament?: { ctx: Ctx; t: Tournament }; foreground?: Foreground; onLeave: (signedOut: boolean) => void }) {
+function Hall(props: { box: SavedBox; tournament?: { ctx: Ctx; t: Tournament }; foreground?: Foreground; onSignedOut: () => void; onSwitch: () => void }) {
   const [client] = useState<BoxClient>(() => boxClient(props.box.base, props.box.token));
   const [state, setState] = useState<BoxState | null>(null);
   /** Why the last poll failed; the last good answer stays on screen. */
@@ -243,8 +349,8 @@ function Hall(props: { box: SavedBox; tournament?: { ctx: Ctx; t: Tournament }; 
   const [ask, setAsk] = useState<Ask | null>(null);
   const [panel, setPanel] = useState<"tools" | null>(null);
   const poller = useRef<{ now(): void } | null>(null);
-  const leave = useRef(props.onLeave);
-  leave.current = props.onLeave;
+  const leave = useRef(props.onSignedOut);
+  leave.current = props.onSignedOut;
 
   const signedOut = (e: unknown) => e instanceof BoxError && e.status === 401;
 
@@ -255,7 +361,7 @@ function Hall(props: { box: SavedBox; tournament?: { ctx: Ctx; t: Tournament }; 
         setLost(null);
         return 2;
       } catch (e) {
-        if (signedOut(e)) leave.current(true);
+        if (signedOut(e)) leave.current();
         else setLost(say(e));
         throw e;
       }
@@ -279,7 +385,7 @@ function Hall(props: { box: SavedBox; tournament?: { ctx: Ctx; t: Tournament }; 
       return answer;
     } catch (e) {
       setAsk(null);
-      if (signedOut(e)) leave.current(true);
+      if (signedOut(e)) leave.current();
       else setNote({ kind: "error", text: say(e) });
       poller.current?.now();
       return null;
@@ -293,8 +399,8 @@ function Hall(props: { box: SavedBox; tournament?: { ctx: Ctx; t: Tournament }; 
       <>
         {lost ? <Notice kind="error">{lost}</Notice> : <Loading />}
         {lost && (
-          <button type="button" class="btn block" id="box-leave" onClick={() => props.onLeave(false)}>
-            {tr("box.disconnect")}
+          <button type="button" class="btn block" id="box-switch" onClick={props.onSwitch}>
+            {tr("box.saved")}
           </button>
         )}
       </>
@@ -341,8 +447,8 @@ function Hall(props: { box: SavedBox; tournament?: { ctx: Ctx; t: Tournament }; 
           {tr("box.tools")}
         </button>
       )}
-      <button type="button" class="btn ghost block" id="box-leave" onClick={() => props.onLeave(false)}>
-        {tr("box.disconnect")}
+      <button type="button" class="btn ghost block" id="box-switch" onClick={props.onSwitch}>
+        {tr("box.saved")}
       </button>
 
       {open && (
