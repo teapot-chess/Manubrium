@@ -5,6 +5,14 @@ OpenPairings' own changelog.
 
 ## [Unreleased]
 
+## 1.9.0 - 2026-12-05
+
+- [Feature] **The phone stays awake while you are looking at boards.** *Live boards*, the hall box and numbering by touch keep the screen on. A phone untouched for thirty seconds had been concluding that nobody was there, usually between table 4 and table 5.
+- [Feature] **A board in trouble buzzes.** A new illegal move, move out of turn, mismatch or clock alarm on a screen showing the boards is felt as well as seen. *More, This phone, Buzz on a board alarm* switches it off. Set-up and unseen pieces stay quiet.
+- [Feature] **And with the app closed.** A new notification, *A board raises an alarm*, under the notification switches of a server running OpenPairings 0.165.0 or newer, for boards whose box is linked to the tournament. Phones that already had notifications tick it once.
+- [Feature] **Share PGN from a board on the hall box.** The game as the box has it, to a mail or a chat, without a walk to the laptop. The date and site are left as question marks, since the box is not asked.
+- [Change] **One more native piece:** `@capacitor-community/keep-awake`, which does what its name says and nothing with your data.
+
 ## 1.8.0 - 2026-12-05
 
 - [Feature] **The phone remembers its boxes.** Every Alnasl box signed in to is kept, with its address and a name of your choosing: pick one, rename it, or forget it, which deletes its sign-in. Getting back in asks for no PIN while the box's token lasts (30 days, or until the PIN changes). The PIN itself is not stored anywhere, and the token lives in the Keychain or Keystore and nowhere else: if the vault fails, nothing is kept rather than kept somewhere worse. The token is also not offered to whatever happens to answer on that address under another name. Needs Alnasl 0.33.0.

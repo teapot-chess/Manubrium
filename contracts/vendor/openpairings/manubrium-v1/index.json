@@ -1,7 +1,7 @@
 {
   "contract": "manubrium",
   "version": 1,
-  "revision": 10,
+  "revision": 11,
   "files": [
     "arrivals-response.schema.json",
     "board-history-response.schema.json",

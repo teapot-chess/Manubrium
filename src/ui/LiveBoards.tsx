@@ -13,6 +13,8 @@ import { ApiError } from "../api";
 import { pushBack } from "../back";
 import { completeFen, fenProblem, isWhite, moveSquares, parseFen, pieceGlyph, squareName, type FenProblem } from "../fen";
 import { t as tr, type Key } from "../i18n";
+import { alarmKeys, useAlarmBuzz } from "../alarmBuzz";
+import { useKeepAwake } from "../awake";
 import {
   ago,
   alarmLabel,
@@ -57,6 +59,8 @@ export function LiveBoardsScreen(props: { ctx: Ctx; t: Tournament; onClose: () =
   close.current = props.onClose;
 
   useEffect(() => pushBack(() => close.current(), "screen"), []);
+  useKeepAwake();
+  useAlarmBuzz(data && alarmKeys(data.tables.map((x) => ({ key: keyOf(x), alarms: x.alarms }))));
 
   useEffect(() => {
     const tick = async () => {

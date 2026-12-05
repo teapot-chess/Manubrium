@@ -8,3 +8,7 @@
 "push_coarbiter_one" = "Round %1$@, board %2$@: %3$@ entered %4$@.";
 "push_coarbiter_many" = "Round %1$@: %2$@ entered %3$@ results.";
 "push_default_time" = "Round %1$@: the default time is reached.";
+"push_board_illegal_move" = "Board %1$@: illegal move.";
+"push_board_out_of_turn" = "Board %1$@: a move out of turn.";
+"push_board_out_of_sync" = "Board %1$@: the board does not match the game.";
+"push_board_clock" = "Board %1$@: check the clock.";

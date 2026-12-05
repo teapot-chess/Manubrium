@@ -1,6 +1,6 @@
 {
   "name": "manubrium",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "description": "Manubrium - run a chess tournament from the playing hall, against OpenPairings servers.",
@@ -19,6 +19,7 @@
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "10.0.0",
     "@aparajita/capacitor-secure-storage": "^8.0.1",
+    "@capacitor-community/keep-awake": "^8.0.1",
     "@capacitor/app": "^8.1.2",
     "@capacitor/barcode-scanner": "3.1.3",
     "@capacitor/camera": "^8.2.6",

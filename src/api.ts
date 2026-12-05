@@ -676,8 +676,8 @@ export interface Hall {
 /** What a hall command answers: how many online devices it went to (0 is an answer, not a failure). */
 export interface HallSent { sent_to: number; round?: number | null; countdown?: HallCountdown | null }
 /** The things a server can push to this phone (`GET /push`). */
-export type PushEvent = "round_paired" | "round_published" | "phone_result" | "incident" | "coarbiter_result" | "default_time";
-export const PUSH_EVENTS: PushEvent[] = ["round_paired", "round_published", "phone_result", "incident", "coarbiter_result", "default_time"];
+export type PushEvent = "round_paired" | "round_published" | "phone_result" | "incident" | "board_alarm" | "coarbiter_result" | "default_time";
+export const PUSH_EVENTS: PushEvent[] = ["round_paired", "round_published", "phone_result", "incident", "board_alarm", "coarbiter_result", "default_time"];
 export type PushPlatform = "apns" | "fcm";
 export type PushEnvironment = "production" | "sandbox";
 

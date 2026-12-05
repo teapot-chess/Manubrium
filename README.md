@@ -69,6 +69,10 @@ Since 1.2 it also:
 
 Not yet released, it also:
 
+- keeps the screen on and buzzes on a new board alarm (a switch under More),
+  shares a hall box game as PGN, and can be notified of a board alarm with the
+  app closed (OpenPairings 0.165.0);
+
 - shows a **team event's round as matches**: a card per match with the
   teams, the running game points, the match points once it is over and its
   boards under it, in the layout the tournament names

@@ -82,6 +82,12 @@ Work the hall's Alnasl box from the phone (Alnasl 0.33.0 or later): scan its cod
 **Wat is er nieuw** (1.8.0, NL):
 Bedien het Alnasl-kastje van de zaal vanaf de telefoon (Alnasl 0.33.0 of nieuwer): scan de code, nummer de borden door ze aan te raken, koppel ze aan paringen, volg de ronde en herstel een partij. Meerdere kastjes worden onthouden, zonder de pincode. Ook opgelost: "Geen bord verbonden" bij een kastje op een accountcode.
 
+**What's new** (1.9.0):
+The screen stays on while you look at boards. A board that raises an alarm buzzes the phone (switch it off under More), and with the app closed a notification can say so (OpenPairings 0.165.0 or later). Share the game on a hall box board as PGN.
+
+**Wat is er nieuw** (1.9.0, NL):
+Het scherm blijft aan zolang je naar de borden kijkt. Een bord dat alarm slaat laat de telefoon trillen (uit te zetten onder Meer), en met de app dicht kan een melding het zeggen (OpenPairings 0.165.0 of nieuwer). Deel de partij van een bord op het zaalkastje als PGN.
+
 **Support URL:** https://pairings.cloud/help
 **Marketing URL:** https://pairings.cloud
 **Privacy policy URL:** https://pairings.cloud/help/manubrium-privacy

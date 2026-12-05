@@ -6,6 +6,7 @@
       "round_published",
       "phone_result",
       "incident",
+      "board_alarm",
       "coarbiter_result",
       "default_time"
     ],
