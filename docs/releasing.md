@@ -3,8 +3,8 @@
 Two workflows build the packages: `.github/workflows/testflight.yml`
 (iOS, uploads to App Store Connect) and `.github/workflows/android.yml`
 (a signed `.apk`, put on this repository's GitHub releases, plus an `.aab`
-kept as an artifact). Both run on **Run workflow** in the Actions tab and,
-once their tag triggers are back on, on a tag `vX.Y.Z` that matches
+kept as an artifact). Both run on **Run workflow** in the Actions tab and
+on a tag `vX.Y.Z` that matches
 `package.json`'s version. Neither needs a Mac or a keystore on anybody's
 desk: everything that signs comes from the repository's secrets, listed
 below with where each one is made.
@@ -41,11 +41,8 @@ the old run number to `APP_BUILD` in the workflow.
 
 1. Bump `version` in `package.json` (and `package-lock.json`: `npm install`
    does it). Commit, push, let CI go green.
-2. `git tag v0.1.0 && git push origin v0.1.0`. With the tag triggers on,
-   both workflows run; while they are off (until December 2026), run them
-   on the tag by hand: `gh workflow run android.yml --ref v0.1.0` (and the
-   same for `testflight.yml`, after enabling it). The tag's version must
-   equal `package.json`'s or they stop at once.
+2. `git tag v0.1.0 && git push origin v0.1.0`. Both workflows run on the tag.
+   The tag's version must equal `package.json`'s or they stop at once.
 3. iOS: in App Store Connect, **TestFlight**, the build appears when
    Apple has processed it (minutes). Add it to the internal group; an
    external group needs Beta App Review.

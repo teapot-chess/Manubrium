@@ -1,7 +1,7 @@
 # The Android build. Manubrium for Android is not on Google Play: it is the
 # signed .apk on this repository's GitHub releases, which the app itself
-# checks for once a day (src/update.ts). Run on a version tag - by hand,
-# `gh workflow run android.yml --ref vX.Y.Z`, while the tag trigger is off -
+# checks for once a day (src/update.ts). Run on a version tag - pushing it,
+# or by hand with `gh workflow run android.yml --ref vX.Y.Z` -
 # it makes the release vX.Y.Z with manubrium.apk (always that name, so
 # releases/latest/download/manubrium.apk is always the newest), the same
 # file under its version, and SHA256SUMS. Run on a branch, it is a build
@@ -19,23 +19,19 @@ name: Android
 
 on:
   workflow_dispatch:
-
-# Off until December 2026 - restore these triggers to re-enable:
-# on:
-#   workflow_dispatch:
-#   push:
-#     tags: ["v*"]
-#   # A pull request that touches the Android side builds it too, unsigned
-#   # (no secrets reach a pull request) and unpublished (the release job is
-#   # for tags). v1.0.0 found out about a plug-in's minimum Android only at
-#   # the tag, which is the most expensive moment to find out anything.
-#   pull_request:
-#     paths:
-#       - "android/**"
-#       - "package.json"
-#       - "package-lock.json"
-#       - "capacitor.config.*"
-#       - ".github/workflows/android.yml"
+  push:
+    tags: ["v*"]
+  # A pull request that touches the Android side builds it too, unsigned
+  # (no secrets reach a pull request) and unpublished (the release job is
+  # for tags). v1.0.0 found out about a plug-in's minimum Android only at
+  # the tag, which is the most expensive moment to find out anything.
+  pull_request:
+    paths:
+      - "android/**"
+      - "package.json"
+      - "package-lock.json"
+      - "capacitor.config.*"
+      - ".github/workflows/android.yml"
 
 permissions:
   contents: read
