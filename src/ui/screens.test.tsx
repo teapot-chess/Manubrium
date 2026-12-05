@@ -449,6 +449,17 @@ describe("hand edits", () => {
     expect(document.querySelector("#discard-edits")).toBeNull();
   });
 
+  it("do not call a box on another code \"no board connected\"", async () => {
+    // A box connected with an account's code is in the live boards and not among the tournament's codes.
+    const api = Object.assign(fakeApi(round([])), {
+      liveBoards: vi.fn(async () => ({ poll_seconds: 5, round: 1, tables: [], commands: [], boxes: [{ link_id: 9, name: "Hall box", version: null, last_seen_at: null, online: true, tables_at: "" }] })),
+    });
+    render(<MoreScreen ctx={ctxWith(api)} t={tournament("owner")} />);
+    expect((await el("#board-boxes")).textContent).toContain("Hall box");
+    await el("#open-live-boards");
+    expect(document.querySelector("#board-links-section")!.textContent).not.toContain("No board connected");
+  });
+
   it("are not offered to an arbiter", async () => {
     const api = fakeApi(round([board(1, 1), board(2, 2, { black: null, bye: true, result: "bye" })], { pool: [{ player: p(9, "X"), type: null, absent: false }] }));
     render(<RoundScreen ctx={ctxWith(api)} t={tournament("arbiter")} reloadTournament={async () => undefined} />);

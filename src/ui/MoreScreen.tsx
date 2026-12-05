@@ -9,6 +9,7 @@ import type { Ctx } from "./App";
 import { describeError, Empty, Loading, Notice, resultLabel, Sheet, TryAgain } from "./common";
 import { SettingsEditor } from "./SettingsEditor";
 import { BoardLinks } from "./BoardLinks";
+import { BoxEntry } from "./BoxEntry";
 import { LiveBoardsScreen } from "./LiveBoards";
 import { HallPanel } from "./HallPanel";
 import { PhoneSettings } from "./PhoneSettings";
@@ -242,6 +243,7 @@ export function MoreScreen(props: { ctx: Ctx; t: Tournament; reloadTournament?: 
             {tr("live.open")}
           </button>
           {liveBoards && <LiveBoardsScreen ctx={ctx} t={t} onClose={() => setLiveBoards(false)} />}
+          <BoxEntry tournament={{ ctx, t }} />
         </section>
       )}
 

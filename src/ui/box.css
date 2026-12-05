@@ -1,0 +1,31 @@
+/* The hall box screen: only what liveBoards.css does not already draw. */
+
+.box-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 10px 14px; margin: 10px 0;
+}
+.box-card h2 { margin: 0; font-size: 17px; }
+.box-card ul { margin: 6px 0; padding-left: 18px; }
+.box-round { margin: 2px 0 6px; color: var(--text-soft); font-size: 13px; }
+
+.box-checks { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.box-checks li { font-size: 13.5px; border-radius: 8px; background: var(--surface-alt); }
+.box-checks li > span, .box-checks li > button { display: block; width: 100%; padding: 7px 10px; text-align: left; }
+.box-checks li > button { background: none; border: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.box-checks li.warn { background: var(--warn-soft); }
+.box-checks li.bad, .box-checks li.error { background: var(--danger-soft); color: var(--danger); }
+
+.box-walk { text-align: center; background: var(--accent-soft); border-radius: var(--radius); padding: 12px 14px; margin: 8px 0; }
+.box-walk-next { display: flex; flex-direction: column; margin: 4px 0; }
+.box-walk-next strong { font-size: 72px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.box-walk-last { font-weight: 600; animation: rise 200ms ease-out; }
+
+.live-list .row.box-touched { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent); }
+
+.box-ply {
+  background: none; border: 0; border-radius: 6px; padding: 3px 6px; min-width: 44px;
+  text-align: left; font: inherit; color: inherit; cursor: pointer;
+}
+.box-ply:disabled { cursor: default; }
+.box-ply.guessed { color: var(--danger); font-weight: 700; }
+.box-ply.picked { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
