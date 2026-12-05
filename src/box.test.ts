@@ -50,17 +50,30 @@ describe("boxClient", () => {
   });
 });
 
-describe("the saved box", () => {
-  it("is one, is forgotten on clear, and is checked again on load", async () => {
+describe("the saved boxes", () => {
+  const memory = () => {
     const map = new Map<string, string>();
-    const store = boxStore({ get: async (k) => map.get(k) ?? null, set: async (k, v) => void map.set(k, v) });
-    expect(await store.get()).toBeNull();
-    await store.set({ base: "http://10.0.0.5:4040", name: "Hall", token: "t" });
-    expect(await store.get()).toMatchObject({ name: "Hall" });
-    await store.clear();
-    expect(await store.get()).toBeNull();
-    map.set(BOX_KEY, JSON.stringify({ base: "http://example.org", token: "t" }));
-    expect(await store.get()).toBeNull();
+    return { map, store: boxStore({ get: async (k) => map.get(k) ?? null, set: async (k, v) => void map.set(k, v) }) };
+  };
+  const box = (n: number, token: string | null = `t${n}`) => ({ base: `http://10.0.0.${n}:4040`, label: `Hall ${n}`, boxName: "Alnasl", token });
+
+  it("are several; one is renamed, loses its token, or is forgotten with it", async () => {
+    const { map, store } = memory();
+    expect(await store.all()).toEqual({ boxes: [], last: null });
+    await store.save(box(1));
+    await store.save(box(2));
+    await store.rename(box(1).base, "Club");
+    await store.dropToken(box(2).base);
+    expect(await store.all()).toEqual({ boxes: [{ ...box(1), label: "Club" }, box(2, null)], last: box(2).base });
+    await store.forget(box(1).base);
+    expect(map.get(BOX_KEY)).not.toContain("t1");
+    expect((await store.all()).boxes).toHaveLength(1);
+  });
+
+  it("are checked again on load", async () => {
+    const { map, store } = memory();
+    map.set(BOX_KEY, JSON.stringify({ boxes: [{ base: "http://example.org", token: "t" }], last: null }));
+    expect((await store.all()).boxes).toEqual([]);
   });
 
   it("orders boards by table, the unnumbered last", () => {

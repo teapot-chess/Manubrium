@@ -47,17 +47,20 @@ refuses plain HTTP to any public address.
 The app keeps no cache of rounds or standings: it asks the server each
 time. The app opts out of Android's cloud backup and device transfer, so
 none of this is copied to Google. Deleting the app deletes what it stored
-on the phone; what you sent to a server stays on that server, under its
+on the phone, except that an iPhone can keep Keychain items after an app
+is deleted: remove servers and forget hall boxes first to be sure; what you sent to a server stays on that server, under its
 operator's terms.
 
 ## The hall box
 
 Connecting to the hall box is your choice: you scan the QR code it
 shows, or type its address. The app sends the box its PIN, or the
-one-time sign-in code in the QR, once; the PIN is not kept. It keeps the
-box's address, name and the token the box answers, in the iOS Keychain
-or the Android Keystore, until you disconnect. It then sends the box what
-you do on that screen. A board code for your tournament goes from your
+one-time sign-in code in the QR, once; the PIN is not kept. For every
+box you sign in to it keeps the address, the box's name, your own name for
+it and the token the box answers, only in the iOS Keychain or the Android
+Keystore, until you forget that box. Forget deletes the token; a box also
+stops accepting it after 30 days or when its PIN changes. The app then
+sends the box what you do on that screen. A board code for your tournament goes from your
 OpenPairings server to the box when you ask for that. The box is a
 device of the organiser's, and nothing sent to it passes through us.
 

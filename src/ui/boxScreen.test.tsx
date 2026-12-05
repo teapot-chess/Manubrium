@@ -19,7 +19,8 @@ const vault = vi.hoisted(() => new Map<string, string>());
 vi.mock("../platform", () => ({
   native: false,
   platform: "web",
-  secureStorage: { get: async (k: string) => vault.get(k) ?? null, set: async (k: string, v: string) => void vault.set(k, v) },
+  vaultOnly: { get: async (k: string) => vault.get(k) ?? null, set: async (k: string, v: string) => void vault.set(k, v) },
+  secureStorage: { get: async () => null, set: async () => undefined },
   storage: { get: async () => null, set: async () => undefined },
   scanQr: vi.fn(async () => null),
   shareText: vi.fn(async () => "shared"),
@@ -91,7 +92,8 @@ const el = (selector: string) =>
     return found as HTMLElement;
   });
 
-const signedIn = () => vault.set(BOX_KEY, JSON.stringify({ base: BASE, name: "Hall box", token: "tok" }));
+const saved = (base = BASE, label = "Hall box", token: string | null = "tok") => ({ base, label, boxName: "Hall box", token });
+const signedIn = (...boxes: ReturnType<typeof saved>[]) => vault.set(BOX_KEY, JSON.stringify({ boxes: boxes.length ? boxes : [saved()], last: null }));
 const open = () => render(<BoxScreen onClose={() => undefined} foreground={still} />);
 
 beforeEach(async () => {
@@ -134,12 +136,56 @@ describe("getting in", () => {
     expect((await el("#box-open-web")).getAttribute("href")).toBe(`${BASE}/`);
   });
 
-  it("forgets a token the box no longer accepts", async () => {
+  it("keeps the box and drops the token when the box no longer accepts it", async () => {
     signedIn();
     fakeBox({ "GET /state": () => [401, { error: "unauthorized" }] });
     open();
-    await el("#box-address");
-    expect(vault.get(BOX_KEY)).toBe("");
+    await el("#box-pin");
+    expect(vault.get(BOX_KEY)).toContain(BASE);
+    expect(vault.get(BOX_KEY)).not.toContain('"tok"');
+  });
+});
+
+describe("saved boxes", () => {
+  const two = () => signedIn(saved(), saved("http://192.168.1.30:4040", "Annex", "tok2"));
+
+  it("lists several and opens one without asking the PIN", async () => {
+    two();
+    const box = fakeBox();
+    open();
+    expect((await el("#box-list")).textContent).toContain("Annex");
+    fireEvent.click(await el("#box-open-0"));
+    await el("#box-board-3");
+    expect(document.querySelector("#box-pin")).toBeNull();
+    expect(box.sent).toEqual([]);
+  });
+
+  it("does not hand the token to something else on the same address", async () => {
+    two();
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      asked.push(JSON.stringify(init.headers));
+      return new Response(JSON.stringify({ api: 1, app: "alnasl", name: "Somebody else's", version: "1", sign_in: "pin" }), { status: 200 });
+    });
+    open();
+    fireEvent.click(await el("#box-open-0"));
+    await el("#box-pin");
+    expect(asked.join()).not.toContain("tok");
+  });
+
+  it("renames one, and forgets one with its secret", async () => {
+    two();
+    fakeBox();
+    open();
+    fireEvent.click(await el("#box-edit-1"));
+    fireEvent.input(await el("#box-label"), { target: { value: "Cellar" } });
+    fireEvent.submit(document.querySelector("#box-label-form")!);
+    await waitFor(() => expect(document.querySelector("#box-list")!.textContent).toContain("Cellar"));
+    fireEvent.click(await el("#box-forget-1"));
+    expect(vault.get(BOX_KEY)).toContain("tok2");
+    fireEvent.click(await el("#box-forget-yes"));
+    await waitFor(() => expect(vault.get(BOX_KEY)).not.toContain("tok2"));
+    expect(vault.get(BOX_KEY)).toContain(BASE);
   });
 });
 

@@ -369,8 +369,13 @@ touch, linking, rounds and repairs. The screen is `src/ui/BoxScreen.tsx` and
   account's one-time sign-in QR, or is typed. Plain http only to an address
   that cannot leave the building (the rule of `src/link.ts`). The box has to
   allow access from other machines.
-- The PIN is sent once and not kept; the token is, in the vault. One box at a
-  time. A changed PIN or a 401 forgets the token.
+- Needs Alnasl 0.33.0 or newer.
+- Several boxes are kept (address, name, token), as one item in the vault
+  with no fallback to plain storage (`vaultOnly` in `src/platform.ts`).
+  The PIN is sent once and not kept. A token lasts 30 days or until the PIN
+  changes; a 401 drops it and keeps the box. Forget deletes entry and token.
+- Before the token is sent, the address is asked who it is; another name
+  than the saved one gets the PIN question instead of the token.
 - Polled every 2 seconds while the screen is open and in front.
 - An Alnasl without the phone API answers 404; the app says so and links to
   the box's web page.
