@@ -320,8 +320,7 @@ paste it into the app's **Add a server**.
 
 ## Live boards (live board control)
 
-Under More, the hall boards' section opens **Live boards** once a code
-exists: every physical board the tournament's boxes (Alnasl) report, as the
+Under More, the hall boards' section opens **Live boards**: every physical board the tournament's boxes (Alnasl) report, as the
 box last saw it. Owner and editors only, as on the server.
 
 - **The list**: per table the connection (connected, lost, or "no news from
@@ -350,12 +349,34 @@ box last saw it. Owner and editors only, as on the server.
   (Capacitor's app state on a phone, page visibility in a browser). Leaving
   the screen stops it; coming back to the app asks at once.
 
-The phone never talks to a box: commands wait on OpenPairings until the box
+Live boards never talks to a box (the hall box screen below does): commands wait on OpenPairings until the box
 calls in (`docs/manubrium.md` there, and the `live-boards` schemas in the
 contract). Code: `src/ui/LiveBoards.tsx` (screen and sheet),
 `src/liveBoards.ts` (health, clocks, guessed runs, the sentences),
 `src/fen.ts` (the board and the position check), `src/poll.ts` (polling
 while looked at).
+
+## The hall box (`src/box.ts`)
+
+*Live boards* goes through OpenPairings and covers what travels as a command
+to a box that calls in. *Connect to the hall box* talks to the Alnasl box
+itself, over the hall's network, through its phone API (`/api/phone/v1`,
+described in Alnasl's `docs/phone-api.md`): setting up the hall, numbering by
+touch, linking, rounds and repairs. The screen is `src/ui/BoxScreen.tsx` and
+`src/ui/BoxBoard.tsx`.
+
+- The address comes from the QR code on the box's Setup page, from an
+  account's one-time sign-in QR, or is typed. Plain http only to an address
+  that cannot leave the building (the rule of `src/link.ts`). The box has to
+  allow access from other machines.
+- The PIN is sent once and not kept; the token is, in the vault. One box at a
+  time. A changed PIN or a 401 forgets the token.
+- Polled every 2 seconds while the screen is open and in front.
+- An Alnasl without the phone API answers 404; the app says so and links to
+  the box's web page.
+- Left to the box's web page: network access, PIN, updates, accounts and
+  halls, bridges, spare box, recordings, outbox, fair play, PGN, deleting
+  games.
 
 ## Contracts
 
@@ -482,6 +503,9 @@ the privacy policy and the screenshot list are in `store/`.
 
 ## Known gaps
 
+- **The hall box screen has met no real hall.** It is tested against a fake
+  box; a phone's camera on the box's QR, plain http on the hall's network
+  on iOS and Android, and real boards are still to be tried.
 - **Store review is the first outside test.** The native shells are built
   and signed by CI and the iOS app is in App Store review; what the tests
   cover is the web bundle, the API client and the outbox.

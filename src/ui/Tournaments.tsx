@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { ApiError, OfflineError, type Tournament, type TournamentLine } from "../api";
 import { hallRoutes } from "../hall";
 import type { Ctx } from "./App";
+import { BoxEntry } from "./BoxEntry";
 import { describeError, Empty, Loading, Notice, TopBar, TryAgain } from "./common";
 import { t as tr } from "../i18n";
 
@@ -104,6 +105,8 @@ export function Tournaments(props: { ctx: Ctx; onServers: () => void; onNew: () 
           </button>
         )}
         {!list && error && !signedOut && <TryAgain id="tournaments-retry" onClick={load} />}
+        {/* The box is on the hall's network: it is there when the server is not. */}
+        <BoxEntry />
       </main>
     </div>
   );

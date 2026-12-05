@@ -1,6 +1,6 @@
 # Manubrium privacy policy
 
-*Effective 2026-11-24. Applies to the Manubrium app for iOS and Android.*
+*Effective 2026-12-05. Applies to the Manubrium app for iOS and Android.*
 
 Manubrium is a phone app for running a chess tournament that is managed
 on an [OpenPairings](https://pairings.cloud) server. The app is a client:
@@ -8,8 +8,10 @@ it has no servers, no accounts and no analytics of its own.
 
 ## What the app talks to
 
-Only the OpenPairings servers you add to it yourself, by scanning or
-pasting a connect link from your account page on that server. There are
+The OpenPairings servers you add to it yourself, by scanning or
+pasting a connect link from your account page on that server, and, when
+you connect to one, the Alnasl box that runs the electronic boards in
+the playing hall (see *The hall box* below). Beyond those there are
 two exceptions. Notifications, if you switch them on, are delivered
 through Apple's or Google's push service (see *Notifications and push
 tokens* below). And the Android app, which is installed from GitHub
@@ -23,7 +25,8 @@ photos*).
 Connections use HTTPS. Plain HTTP is accepted only for a server on a
 private network address (the hall's own network, where a copy of
 OpenPairings runs on a laptop in the same room), because such a server
-has no certificate; the app refuses plain HTTP to any public address.
+has no certificate, and for the hall box for the same reason; the app
+refuses plain HTTP to any public address.
 
 ## What the app stores on the phone
 
@@ -46,6 +49,17 @@ time. The app opts out of Android's cloud backup and device transfer, so
 none of this is copied to Google. Deleting the app deletes what it stored
 on the phone; what you sent to a server stays on that server, under its
 operator's terms.
+
+## The hall box
+
+Connecting to the hall box is your choice: you scan the QR code it
+shows, or type its address. The app sends the box its PIN, or the
+one-time sign-in code in the QR, once; the PIN is not kept. It keeps the
+box's address, name and the token the box answers, in the iOS Keychain
+or the Android Keystore, until you disconnect. It then sends the box what
+you do on that screen. A board code for your tournament goes from your
+OpenPairings server to the box when you ask for that. The box is a
+device of the organiser's, and nothing sent to it passes through us.
 
 ## What the app sends to a server
 
@@ -97,7 +111,8 @@ token worthless; a server that hears so from Apple or Google deletes it.
 
 ## Camera and photos
 
-The camera is used to scan the QR code that connects the app to a server,
+The camera is used to scan the QR code that connects the app to a server
+or to the hall box (and a board code to hand to that box),
 to scan the code on a result slip, a place card or a team match slip so
 the right board or match opens, and, when you choose, to photograph an
 incident (a scoresheet, a clock) for the arbiter's log.
@@ -131,8 +146,8 @@ updates it.
 ## Local network
 
 On iOS the system asks once before the app may talk to devices on the
-local network. The app needs it only to reach a copy of OpenPairings on
-the hall's own network. Refusing it leaves the hosted service reachable.
+local network. The app needs it only to reach a copy of OpenPairings or
+the hall box on the hall's own network. Refusing it leaves the hosted service reachable.
 
 ## Children
 

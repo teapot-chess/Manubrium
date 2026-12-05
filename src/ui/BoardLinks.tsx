@@ -5,12 +5,13 @@
 
 import { useEffect, useState } from "preact/hooks";
 import QRCode from "qrcode";
-import type { BoardLink, Tournament } from "../api";
+import type { BoardLink, LiveBox, Tournament } from "../api";
 import { copyText } from "../share";
 import type { Ctx } from "./App";
 import { describeError, Empty, Loading, Notice, Sheet } from "./common";
 import { t as tr, dateLocale } from "../i18n";
 import { LiveBoardsScreen } from "./LiveBoards";
+import { BoxEntry } from "./BoxEntry";
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(dateLocale(), { dateStyle: "short", timeStyle: "short" }) : null);
 
@@ -24,15 +25,28 @@ export function BoardLinks(props: { ctx: Ctx; t: Tournament }) {
   const [fresh, setFresh] = useState<{ link: BoardLink; code: string } | null>(null);
   const [revoking, setRevoking] = useState<BoardLink | null>(null);
   const [live, setLive] = useState(false);
+  /** The boxes reporting this tournament's boards; null until asked. */
+  const [boxes, setBoxes] = useState<LiveBox[] | null>(null);
 
-  const load = () =>
-    ctx.api.boardLinks(t.id).then(
+  // The codes listed are the tournament's and its group's. A box connected
+  // with an account's code is not among them, and reports all the same: the
+  // live boards say which boxes are there.
+  const load = () => {
+    Promise.resolve()
+      .then(() => ctx.api.liveBoards(t.id))
+      .then(
+        (l) => setBoxes(l.boxes ?? []),
+        // A server from before live boards: the codes are all there is.
+        () => setBoxes([]),
+      );
+    return ctx.api.boardLinks(t.id).then(
       (l) => {
         setLinks(l);
         setError(null);
       },
       (e) => setError(describeError(e)),
     );
+  };
 
   useEffect(() => {
     load();
@@ -70,14 +84,15 @@ export function BoardLinks(props: { ctx: Ctx; t: Tournament }) {
     }
   }
 
+  // Reporting boxes whose code is not one of those listed.
+  const others = (boxes ?? []).filter((b) => !links?.some((l) => l.id === b.link_id));
+
   return (
     <section id="board-links-section">
       <h2>{tr("boards.title")}</h2>
-      {links && links.length > 0 && (
-        <button type="button" class="btn primary block" id="open-live-boards" onClick={() => setLive(true)}>
-          {tr("live.open")}
-        </button>
-      )}
+      <button type="button" class="btn primary block" id="open-live-boards" onClick={() => setLive(true)}>
+        {tr("live.open")}
+      </button>
       {live && <LiveBoardsScreen ctx={ctx} t={t} onClose={() => setLive(false)} />}
       {error && (
         <Notice kind="error" onClose={() => setError(null)}>
@@ -85,7 +100,21 @@ export function BoardLinks(props: { ctx: Ctx; t: Tournament }) {
         </Notice>
       )}
       {!links && !error && <Loading />}
-      {links && links.length === 0 && <Empty>{tr("boards.none")}</Empty>}
+      {links && links.length === 0 && boxes && boxes.length === 0 && <Empty>{tr("boards.none")}</Empty>}
+      {links && others.length > 0 && (
+        <ul class="list compact" id="board-boxes">
+          {others.map((b) => (
+            <li key={b.link_id} class="row">
+              <span class="row-main static">
+                <span class="row-title">{b.name}</span>
+                <span class="row-sub">
+                  {[tr("boards.other_code"), b.last_seen_at ? tr("boards.last_heard", { when: when(b.last_seen_at) ?? "" }) : null].filter(Boolean).join(" · ")}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       {links && links.length > 0 && (
         <ul class="list compact" id="board-links">
           {links.map((l) => (
@@ -114,6 +143,7 @@ export function BoardLinks(props: { ctx: Ctx; t: Tournament }) {
         </button>
       )}
       <p class="fine">{tr("boards.fine")}</p>
+      <BoxEntry tournament={{ ctx, t }} />
 
       {making && (
         <Sheet title={tr("boards.connect")} onClose={() => setMaking(false)}>

@@ -6,6 +6,8 @@ import { labelFor, type SavedServer } from "../servers";
 import { copyText } from "../share";
 import { describeError, Mark, Notice, ShareButton, TopBar } from "./common";
 import { t } from "../i18n";
+import { BOX_PORT, readBoxAddress } from "../box";
+import { BoxScreen } from "./BoxScreen";
 
 export function AddServer(props: {
   initialLink?: string;
@@ -21,6 +23,8 @@ export function AddServer(props: {
   // A hall program's join link (Nunki, Polis): not ours to spend, ours to pass on.
   const [hall, setHall] = useState<{ app: HallApp; link: string } | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  /** The hall box screen; `initial` is an address of a box scanned or pasted here. */
+  const [box, setBox] = useState<{ initial?: string } | null>(null);
 
   async function go(text: string) {
     setError(null);
@@ -32,6 +36,11 @@ export function AddServer(props: {
     } catch (e) {
       if (e instanceof HallLinkError) {
         setHall({ app: e.app, link: e.link });
+        return;
+      }
+      // Not a connect link, but the code the hall box shows.
+      if (looksLikeBox(text)) {
+        setBox({ initial: text });
         return;
       }
       setError(e instanceof LinkError ? e.message : describeError(e));
@@ -138,10 +147,21 @@ export function AddServer(props: {
           </Notice>
         )}
 
+        <button type="button" class="btn ghost block" id="open-hall-box" onClick={() => setBox({})}>
+          {t("box.entry")}
+        </button>
+
         <p class="fine">
           {t("addserver.fine")}
         </p>
       </main>
+      {box && <BoxScreen initial={box.initial} onClose={() => setBox(null)} />}
     </div>
   );
+}
+
+/** An address on the box's own port, or one of its one-time sign-in links. */
+function looksLikeBox(text: string): boolean {
+  const address = readBoxAddress(text);
+  return !("problem" in address) && (!!address.code || new URL(address.page).port === String(BOX_PORT));
 }
