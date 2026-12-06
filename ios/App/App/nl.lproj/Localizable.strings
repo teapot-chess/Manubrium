@@ -6,3 +6,7 @@
 "push_coarbiter_one" = "Ronde %1$@, bord %2$@: %3$@ gaf %4$@ in.";
 "push_coarbiter_many" = "Ronde %1$@: %2$@ gaf %3$@ uitslagen in.";
 "push_default_time" = "Ronde %1$@: de wachttijd is om.";
+"push_board_illegal_move" = "Bord %1$@: onreglementaire zet.";
+"push_board_out_of_turn" = "Bord %1$@: een zet voor de beurt.";
+"push_board_out_of_sync" = "Bord %1$@: het bord klopt niet met de partij.";
+"push_board_clock" = "Bord %1$@: kijk de klok na.";

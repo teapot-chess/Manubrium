@@ -84,12 +84,13 @@
   },
   "definitions": {
     "event": {
-      "description": "round_paired and round_published: the desk's acts. phone_result: a Manubrium Lite phone's result that disagrees with the hall board or with the result already entered. incident: one logged by somebody else. coarbiter_result: results another account entered, batched per half minute (off by default). default_time: the reminder the phone asked for (PUT /tournaments/:id/default-time).",
+      "description": "round_paired and round_published: the desk's acts. phone_result: a Manubrium Lite phone's result that disagrees with the hall board or with the result already entered. incident: one logged by somebody else. board_alarm (revision 11): a hall board raised an alarm during a game (illegal move, out of turn, board and game differ, clock). coarbiter_result: results another account entered, batched per half minute (off by default). default_time: the reminder the phone asked for (PUT /tournaments/:id/default-time).",
       "enum": [
         "round_paired",
         "round_published",
         "phone_result",
         "incident",
+        "board_alarm",
         "coarbiter_result",
         "default_time"
       ]

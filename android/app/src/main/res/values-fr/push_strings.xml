@@ -8,4 +8,8 @@
     <string name="push_coarbiter_one">Ronde %1$s, échiquier %2$s : %3$s a saisi %4$s.</string>
     <string name="push_coarbiter_many">Ronde %1$s : %2$s a saisi %3$s résultats.</string>
     <string name="push_default_time">Ronde %1$s : le temps de forfait est atteint.</string>
+    <string name="push_board_illegal_move">Échiquier %1$s : coup illégal.</string>
+    <string name="push_board_out_of_turn">Échiquier %1$s : un coup hors tour.</string>
+    <string name="push_board_out_of_sync">Échiquier %1$s : l\'échiquier ne correspond pas à la partie.</string>
+    <string name="push_board_clock">Échiquier %1$s : vérifiez la pendule.</string>
 </resources>

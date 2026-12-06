@@ -11,6 +11,8 @@ import type { BoxAlternatives, BoxBoard, BoxBoardDetail, BoxClient, BoxPairing, 
 import { completeFen, fenProblem, parseFen, type FenProblem } from "../fen";
 import { t as tr, type Key } from "../i18n";
 import { finishLabel, formatClock, plyName, runName, stateLabel, stateTone } from "../liveBoards";
+import { gamePgn } from "../pgn";
+import { shareText } from "../platform";
 import type { Act } from "./BoxScreen";
 import { describeError, Empty, Loading, Notice, resultLabel, Sheet } from "./common";
 import { HoldButton } from "./HoldButton";
@@ -81,6 +83,15 @@ export function BoxBoardSheet(props: {
   const linked = b.board_no !== null;
   const finished = b.game_status === "finished";
   const unacked = b.missing.filter((m) => !m.ack);
+
+  /** What the last share did, when the phone had to copy instead. */
+  const [shared, setShared] = useState<string | null>(null);
+
+  async function sharePgn(d: BoxBoardDetail) {
+    const players = `${d.white ?? "?"} - ${d.black ?? "?"}`;
+    const outcome = await shareText(players, gamePgn(d, tournament?.name ?? null));
+    setShared(outcome === "copied" ? tr("common.copied") : outcome === "failed" ? tr("common.could_not_share") : null);
+  }
 
   async function confirmed(a: Ask) {
     await (a.about === "board" ? own(a.action, a.body) : run(a.action, a.body));
@@ -267,6 +278,12 @@ export function BoxBoardSheet(props: {
           </ol>
         )}
         {may && plies.length > 0 && picked === null && <p class="fine">{tr("box.pick_move")}</p>}
+        {detail && plies.length > 0 && (
+          <button type="button" class="btn block" id="box-share-pgn" onClick={() => void sharePgn(detail)}>
+            {tr("box.share_pgn")}
+          </button>
+        )}
+        {shared && <p class="fine">{shared}</p>}
 
         {may && picked !== null && picked <= plies.length && (
           <div class="box-card" id="box-picked">

@@ -33,6 +33,7 @@ const EVENT_LABEL: Record<PushEvent, Key> = {
   round_published: "push.event.round_published",
   phone_result: "push.event.phone_result",
   incident: "push.event.incident",
+  board_alarm: "push.event.board_alarm",
   coarbiter_result: "push.event.coarbiter_result",
   default_time: "push.event.default_time",
 };

@@ -31,6 +31,8 @@ import {
   type SavedBox,
 } from "../box";
 import { buzz } from "../haptics";
+import { alarmKeys, useAlarmBuzz } from "../alarmBuzz";
+import { useKeepAwake } from "../awake";
 import { t as tr, type Key } from "../i18n";
 import { stateLabel, stateTone } from "../liveBoards";
 import { native, scanQr, vaultOnly } from "../platform";
@@ -351,6 +353,8 @@ function Hall(props: { box: SavedBox; tournament?: { ctx: Ctx; t: Tournament }; 
   const poller = useRef<{ now(): void } | null>(null);
   const leave = useRef(props.onSignedOut);
   leave.current = props.onSignedOut;
+  useKeepAwake();
+  useAlarmBuzz(state && alarmKeys(state.boards.map((x) => ({ key: String(x.id), alarms: x.alarms }))));
 
   const signedOut = (e: unknown) => e instanceof BoxError && e.status === 401;
 

@@ -6,3 +6,7 @@
 "push_coarbiter_one" = "Ronde %1$@, échiquier %2$@ : %3$@ a saisi %4$@.";
 "push_coarbiter_many" = "Ronde %1$@ : %2$@ a saisi %3$@ résultats.";
 "push_default_time" = "Ronde %1$@ : le temps de forfait est atteint.";
+"push_board_illegal_move" = "Échiquier %1$@ : coup illégal.";
+"push_board_out_of_turn" = "Échiquier %1$@ : un coup hors tour.";
+"push_board_out_of_sync" = "Échiquier %1$@ : l'échiquier ne correspond pas à la partie.";
+"push_board_clock" = "Échiquier %1$@ : vérifiez la pendule.";

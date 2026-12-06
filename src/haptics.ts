@@ -6,10 +6,10 @@
 
 import { Capacitor } from "@capacitor/core";
 
-export type Buzz = "start" | "lock";
+export type Buzz = "start" | "lock" | "alarm";
 
 /** navigator.vibrate lengths, in milliseconds: short, so they read as clicks. */
-export const WEB_BUZZ_MS: Record<Buzz, number> = { start: 10, lock: 25 };
+export const WEB_BUZZ_MS: Record<Buzz, number> = { start: 10, lock: 25, alarm: 200 };
 
 type Haptics = typeof import("@capacitor/haptics");
 
@@ -37,6 +37,10 @@ export function webBuzz(kind: Buzz, nav: { vibrate?: Navigator["vibrate"] } | un
 export function buzz(kind: Buzz): void {
   if (!Capacitor.isNativePlatform()) return webBuzz(kind);
   void nativeHaptics()
-    .then((h) => h?.Haptics.impact({ style: kind === "lock" ? h.ImpactStyle.Medium : h.ImpactStyle.Light }))
+    .then((h) => {
+      // An alarm is the system's warning, the one a hand knows to look at.
+      if (kind === "alarm") return h?.Haptics.notification({ type: h.NotificationType.Warning });
+      return h?.Haptics.impact({ style: kind === "lock" ? h.ImpactStyle.Medium : h.ImpactStyle.Light });
+    })
     .catch(() => undefined);
 }

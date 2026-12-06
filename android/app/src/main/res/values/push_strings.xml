@@ -11,4 +11,8 @@
     <string name="push_coarbiter_one">Round %1$s, board %2$s: %3$s entered %4$s.</string>
     <string name="push_coarbiter_many">Round %1$s: %2$s entered %3$s results.</string>
     <string name="push_default_time">Round %1$s: the default time is reached.</string>
+    <string name="push_board_illegal_move">Board %1$s: illegal move.</string>
+    <string name="push_board_out_of_turn">Board %1$s: a move out of turn.</string>
+    <string name="push_board_out_of_sync">Board %1$s: the board does not match the game.</string>
+    <string name="push_board_clock">Board %1$s: check the clock.</string>
 </resources>

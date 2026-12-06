@@ -116,6 +116,20 @@ export function PhoneSettings() {
           </label>
         </li>
         <li class="row">
+          <label class="row-main pick" for="buzz-alarms">
+            <input
+              type="checkbox"
+              id="buzz-alarms"
+              checked={phone.buzzAlarms}
+              onChange={(e) => void changePhone({ ...phone, buzzAlarms: (e.target as HTMLInputElement).checked })}
+            />
+            <span>
+              <span class="row-title">{tr("phone.buzz")}</span>
+              <span class="row-sub">{tr("phone.buzz_fine")}</span>
+            </span>
+          </label>
+        </li>
+        <li class="row">
           <label class="row-main pick" for="app-lock-on">
             <input
               type="checkbox"
