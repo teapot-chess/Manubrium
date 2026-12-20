@@ -586,6 +586,8 @@ export const fr: Record<Key, string> = {
   // --- échiquiers en direct (src/ui/LiveBoards.tsx) ---
   "live.open": "Échiquiers en direct",
   "live.screen_title": "Échiquiers en direct",
+  "live.mosaic": "Mosaïque",
+  "live.list": "Liste",
   "live.fine": "Ce que montrent les échiquiers, tel que leur boîtier l'a signalé en dernier. Les commandes passent par le serveur et y attendent que le boîtier se manifeste ; un échiquier ne saisit jamais de résultat.",
   "live.no_boxes": "Aucun boîtier ne s'est encore manifesté. Connectez les échiquiers de la salle avec un code, puis allumez le boîtier.",
   "live.no_tables": "Les boîtiers sont là, mais aucun n'a encore donné d'échiquier à ce tournoi.",

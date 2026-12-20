@@ -42,12 +42,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications, object: error)
     }
 
-    func application(_ application: UIApplication,
-                     configurationForConnecting connectingSceneSession: UISceneSession,
-                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        let config = UISceneConfiguration(name: "Default Configuration",
-                                          sessionRole: connectingSceneSession.role)
-        config.delegateClass = SceneDelegate.self
-        return config
-    }
+    // Do NOT implement application(_:configurationForConnecting:options:).
+    // Info.plist already binds UIWindowSceneSessionRoleApplication to SceneDelegate.
+    // Implementing the catch-all delegate caused iOS to claim external display scenes
+    // (.windowExternalDisplayNonInteractive) with a second unclickable MainViewController
+    // instead of mirroring the iPhone screen to USB-C / HDMI / AirPlay monitors.
 }

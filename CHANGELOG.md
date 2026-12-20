@@ -5,6 +5,9 @@ OpenPairings' own changelog.
 
 ## [Unreleased]
 
+- [Fix] **iOS external displays mirror the phone screen.** Connecting a USB-C, HDMI or AirPlay monitor to an iPhone used to claim the external display with a second, non-interactive scene showing the tournament list instead of mirroring. Removing the catch-all scene configuration delegate restores native iOS screen mirroring for workshops and demos.
+- [Feature] **Live boards mosaic view.** *Live boards* adds a *Mosaic* toggle in the top bar that switches the list into a responsive grid of live boards with player names, running clocks and alarm highlights, suited to landscape tablets and mirrored external monitors.
+
 ## 1.9.0 - 2026-12-05
 
 - [Feature] **The phone stays awake while you are looking at boards.** *Live boards*, the hall box and numbering by touch keep the screen on. A phone untouched for thirty seconds had been concluding that nobody was there, usually between table 4 and table 5.

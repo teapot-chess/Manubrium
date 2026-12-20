@@ -49,6 +49,7 @@ export function LiveBoardsScreen(props: { ctx: Ctx; t: Tournament; onClose: () =
   const [data, setData] = useState<LiveBoards | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const [mosaic, setMosaic] = useState(false);
   /** Commands this phone sent, as last heard of, by id: kept when they fall off the recent list. */
   const [mine, setMine] = useState<Record<number, BoardCommand>>({});
   const mineRef = useRef(mine);
@@ -112,8 +113,26 @@ export function LiveBoardsScreen(props: { ctx: Ctx; t: Tournament; onClose: () =
   const open = data?.tables.find((x) => keyOf(x) === openKey) ?? null;
 
   return (
-    <div class="live-screen" id="live-boards">
-      <TopBar title={tr("live.screen_title")} subtitle={t.name} onBack={props.onClose} backLabel={tr("common.back")} />
+    <div class={`live-screen ${mosaic ? "is-mosaic" : ""}`} id="live-boards">
+      <TopBar
+        title={tr("live.screen_title")}
+        subtitle={t.name}
+        onBack={props.onClose}
+        backLabel={tr("common.back")}
+        right={
+          data && data.tables.length > 0 ? (
+            <button
+              type="button"
+              id="live-mosaic-toggle"
+              class={`btn small ${mosaic ? "primary" : ""}`}
+              aria-pressed={mosaic}
+              onClick={() => setMosaic((m) => !m)}
+            >
+              {mosaic ? tr("live.list") : tr("live.mosaic")}
+            </button>
+          ) : undefined
+        }
+      />
       <main class="content">
         {error && (
           <Notice kind="error" onClose={() => setError(null)}>
@@ -135,12 +154,19 @@ export function LiveBoardsScreen(props: { ctx: Ctx; t: Tournament; onClose: () =
               </div>
             )}
             {data.tables.length === 0 && <Empty>{data.boxes.length ? tr("live.no_tables") : tr("live.no_boxes")}</Empty>}
-            {data.tables.length > 0 && (
+            {data.tables.length > 0 && !mosaic && (
               <ul class="list live-list" id="live-tables">
                 {data.tables.map((x) => (
                   <TableRow key={keyOf(x)} table={x} box={boxes.get(x.link_id)} now={now} onOpen={() => setOpenKey(keyOf(x))} />
                 ))}
               </ul>
+            )}
+            {data.tables.length > 0 && mosaic && (
+              <div class="live-mosaic-grid" id="live-mosaic">
+                {data.tables.map((x) => (
+                  <MosaicCard key={keyOf(x)} table={x} now={now} onOpen={() => setOpenKey(keyOf(x))} />
+                ))}
+              </div>
             )}
             <p class="fine">{tr("live.fine")}</p>
           </>
@@ -203,6 +229,43 @@ function TableRow(props: { table: LiveTable; box: LiveBox | undefined; now: numb
   );
 }
 
+function MosaicCard(props: { table: LiveTable; now: number; onOpen: () => void }) {
+  const x = props.table;
+  const wMs = clockNow(x, "white", props.now);
+  const bMs = clockNow(x, "black", props.now);
+  const top = x.flipped
+    ? { name: x.pairing?.white, ms: wMs, run: x.running === "white" }
+    : { name: x.pairing?.black, ms: bMs, run: x.running === "black" };
+  const bot = x.flipped
+    ? { name: x.pairing?.black, ms: bMs, run: x.running === "black" }
+    : { name: x.pairing?.white, ms: wMs, run: x.running === "white" };
+  const alarm = x.alarms.length > 0 || x.guessed_plies.length > 0;
+  const tone = alarm ? "bad" : stateTone(x.state);
+  return (
+    <button
+      type="button"
+      class={`live-mosaic-card tone-${tone}`}
+      id={`live-mosaic-${x.link_id}-${x.board}`}
+      onClick={props.onOpen}
+    >
+      <span class="live-mosaic-head">
+        <span class="live-mosaic-title">{x.pairing?.label ? `#${x.pairing.label}` : tableTitle(x)}</span>
+        <StateBadge state={x.state} />
+      </span>
+      <span class="live-mosaic-side">
+        <span class="live-mosaic-who">{top.name ?? "–"}</span>
+        {top.ms !== null && <span class={`live-mosaic-clk ${top.run ? "running" : ""}`}>{formatClock(top.ms)}</span>}
+      </span>
+      <MiniBoard fen={x.fen} lastMove={x.last_move} flipped={x.flipped} size="mosaic" />
+      <span class="live-mosaic-side">
+        <span class="live-mosaic-who">{bot.name ?? "–"}</span>
+        {bot.ms !== null && <span class={`live-mosaic-clk ${bot.run ? "running" : ""}`}>{formatClock(bot.ms)}</span>}
+      </span>
+      <Chips table={x} />
+    </button>
+  );
+}
+
 function StateBadge(props: { state: string }) {
   return <span class={`live-state ${stateTone(props.state)}`}>{stateLabel(props.state)}</span>;
 }
@@ -254,7 +317,7 @@ interface MiniBoardProps {
   fen: string | null;
   lastMove: string | null;
   flipped: boolean;
-  size?: "small" | "large";
+  size?: "small" | "large" | "mosaic";
 }
 
 // Drawn again only when what it shows changes: the list redraws every second

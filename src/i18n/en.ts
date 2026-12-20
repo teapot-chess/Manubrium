@@ -584,6 +584,8 @@ export const en = {
   // --- live board control (src/ui/LiveBoards.tsx) ---
   "live.open": "Live boards",
   "live.screen_title": "Live boards",
+  "live.mosaic": "Mosaic",
+  "live.list": "List",
   "live.fine": "What the boards show, as their boxes last reported it. Commands go through the server and wait there until the box calls in; a board never enters a result.",
   "live.no_boxes": "No box has reported yet. Connect hall boards with a code, then switch the box on.",
   "live.no_tables": "The boxes are there, but none has given a board to this tournament yet.",
