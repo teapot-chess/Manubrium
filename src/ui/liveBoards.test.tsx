@@ -269,6 +269,19 @@ describe("the boards screen", () => {
     await screen.findByText(/No box has reported yet/);
   });
 
+  it("switches to mosaic view and still opens a board sheet on tap", async () => {
+    const api = fakeApi(live([table()]));
+    open(api);
+    await el("#live-table-4-12");
+    fireEvent.click(await el("#live-mosaic-toggle"));
+    const card = await el("#live-mosaic-4-12");
+    expect(document.querySelector("#live-tables")).toBeNull();
+    expect(card.textContent).toContain("Player One");
+    expect(card.textContent).toContain("Player Two");
+    fireEvent.click(card);
+    await el("#live-sheet");
+  });
+
   it("stops polling when left, by the back button too", async () => {
     const api = fakeApi(live([table()]));
     const { onClose, fg } = open(api);

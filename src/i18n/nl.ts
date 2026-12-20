@@ -586,6 +586,8 @@ export const nl: Record<Key, string> = {
   // --- live borden (src/ui/LiveBoards.tsx) ---
   "live.open": "Live borden",
   "live.screen_title": "Live borden",
+  "live.mosaic": "Mozaïek",
+  "live.list": "Lijst",
   "live.fine": "Wat de borden tonen, zoals hun box het laatst doorgaf. Opdrachten gaan via de server en wachten daar tot de box zich meldt; een bord voert nooit een uitslag in.",
   "live.no_boxes": "Nog geen box heeft iets doorgegeven. Koppel de zaalborden met een code en zet de box aan.",
   "live.no_tables": "De boxen zijn er, maar geen enkele heeft al een bord aan dit toernooi gegeven.",
