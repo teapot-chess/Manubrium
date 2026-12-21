@@ -19,7 +19,7 @@ import { NewTournament } from "./NewTournament";
 import { Tournaments } from "./Tournaments";
 import { TournamentView } from "./TournamentView";
 import { connectLiveActivities, pushManager } from "./Notifications";
-import { tapTarget } from "../push";
+import { tapTarget, type LiveBoardTarget } from "../push";
 import { UpdateCheck } from "./Update";
 
 export type Screen =
@@ -27,7 +27,7 @@ export type Screen =
   | { name: "add"; link?: string }
   | { name: "tournaments" }
   | { name: "new" }
-  | { name: "tournament"; tournament: TournamentLine };
+  | { name: "tournament"; tournament: TournamentLine; liveBoard?: LiveBoardTarget };
 
 export interface Ctx {
   server: SavedServer;
@@ -119,7 +119,7 @@ export function App() {
         if (!line) return;
         await serverList.setCurrent(saved.base);
         setCurrent(saved.base);
-        setScreen({ name: "tournament", tournament: line });
+        setScreen({ name: "tournament", tournament: line, ...(target.liveBoard ? { liveBoard: target.liveBoard } : {}) });
       } catch {
         // Offline: the notification said what it had to say.
       }
@@ -258,6 +258,8 @@ export function App() {
         key={`${ctx.server.base}#${screen.tournament.id}`}
         ctx={ctx}
         line={screen.tournament}
+        initialLiveBoard={screen.liveBoard ?? null}
+        onClearLiveBoard={() => setScreen((s) => (s.name === "tournament" ? { name: "tournament", tournament: s.tournament } : s))}
         onBack={() => setScreen({ name: "tournaments" })}
       />
     );

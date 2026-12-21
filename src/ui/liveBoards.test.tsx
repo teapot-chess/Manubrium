@@ -7,7 +7,7 @@
 import { CommandBook } from "../relay";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, type BoardCommand, type Client, type LiveBoards, type LiveTable, type Round, type Tournament } from "../api";
+import { ApiError, type BoardCommand, type Client, type LiveBoards, type LiveGame, type LiveTable, type Round, type Tournament } from "../api";
 import { goBack, resetBack } from "../back";
 import { saveLanguage } from "../i18n";
 import type { Foreground } from "../poll";
@@ -128,7 +128,7 @@ const round3: Round = {
 function fakeApi(data: LiveBoards) {
   return {
     liveBoards: vi.fn(async () => data),
-    liveGame: vi.fn(async () => ({
+    liveGame: vi.fn(async (): Promise<LiveGame> => ({
       game: "g1",
       status: "live",
       result: null,
@@ -208,6 +208,7 @@ async function sheet(api: FakeApi, t?: Tournament) {
 }
 
 beforeEach(async () => {
+  localStorage.clear();
   fastHolds();
   await saveLanguage({ get: async () => null, set: async () => undefined }, "en");
 });
@@ -515,5 +516,130 @@ describe("the board's squares", () => {
     expect(rule).toMatch(/grid-template-columns:\s*repeat\(8,\s*minmax\(0,\s*1fr\)\)/);
     expect(rule).toMatch(/grid-template-rows:\s*repeat\(8,\s*minmax\(0,\s*1fr\)\)/);
     expect(rule).toMatch(/aspect-ratio:\s*1/);
+  });
+});
+
+describe("Olympiad readiness on Live boards", () => {
+  it("filters by table range, clickable box chips, alarms-only, search, and pins active alarms first", async () => {
+    const api = fakeApi(
+      live(
+        [
+          table({ link_id: 4, board: 10, table: 5, name: "T5", pairing: { ...table().pairing!, board: 5, label: "5", white: "Alpha", black: "Beta" } }),
+          table({ link_id: 4, board: 11, table: 15, name: "T15", alarms: ["clock"], pairing: { ...table().pairing!, board: 15, label: "15", white: "Gamma", black: "Delta" } }),
+          table({ link_id: 9, board: 20, table: 25, name: "T25", pairing: { ...table().pairing!, board: 25, label: "25", white: "Epsilon", black: "Zeta" } }),
+        ],
+        [],
+        {
+          boxes: [
+            { link_id: 4, name: "Hall A", version: "0.35.0", last_seen_at: new Date().toISOString(), online: true, tables_at: new Date().toISOString() },
+            { link_id: 9, name: "Hall B", version: "0.35.0", last_seen_at: new Date().toISOString(), online: true, tables_at: new Date().toISOString() },
+          ],
+        },
+      ),
+    );
+    open(api);
+    await el("#live-table-4-11");
+    // Alarms are pinned to the top by default.
+    const ids = [...document.querySelectorAll("#live-tables > li > button")].map((b) => b.id);
+    expect(ids[0]).toBe("live-table-4-11");
+
+    // Click box chip for Hall B -> only table 25 remains.
+    fireEvent.click(await el("#live-box-9"));
+    await waitFor(() => expect(document.querySelector("#live-table-4-10")).toBeNull());
+    expect(document.querySelector("#live-table-9-20")).not.toBeNull();
+
+    // Clear filter restores all boards.
+    fireEvent.click(await el("#live-clear"));
+    await el("#live-table-4-10");
+
+    // Table range 10..20 keeps only table 15.
+    fireEvent.input(await el("#live-from"), { target: { value: "10" } });
+    fireEvent.input(await el("#live-to"), { target: { value: "20" } });
+    await waitFor(() => expect(document.querySelector("#live-table-4-10")).toBeNull());
+    expect(document.querySelector("#live-table-9-20")).toBeNull();
+    expect(document.querySelector("#live-table-4-11")).not.toBeNull();
+
+    // Alarms-only toggle works.
+    fireEvent.click(await el("#live-clear"));
+    fireEvent.click(await el("#live-alarms-only"));
+    await waitFor(() => expect(document.querySelector("#live-table-4-10")).toBeNull());
+    expect(document.querySelector("#live-table-4-11")).not.toBeNull();
+  });
+
+  it("shows Mosaic controls (density, cycle, kiosk) and stale/lost/mismatch indicators on cards", async () => {
+    const api = fakeApi(
+      live([
+        table({ link_id: 4, board: 12, table: 1, stale: true, connected: false, board_result: "1-0", pairing: { ...table().pairing!, result: "0-1" } }),
+      ]),
+    );
+    open(api);
+    fireEvent.click(await el("#live-mosaic-toggle"));
+    const card = await el("#live-mosaic-4-12");
+    expect(card.textContent).toContain("result differs");
+    expect(card.textContent).toContain("No news from the box");
+    expect(card.querySelector(".live-mosaic-clk.frozen")).not.toBeNull();
+
+    fireEvent.click(await el("#live-cols-6"));
+    expect(document.querySelector("#live-mosaic")!.className).toContain("cols-6");
+
+    fireEvent.click(await el("#live-kiosk-toggle"));
+    expect(document.querySelector("#live-boards")!.className).toContain("is-kiosk");
+    fireEvent.click(await el("#live-kiosk-exit"));
+    expect(document.querySelector("#live-boards")!.className).not.toContain("is-kiosk");
+  });
+
+  it("shows persistent stale banner on poll failure, move clocks, Share PGN, snooze, LinkPanel search, retryable error, and focusBoard deep-link", async () => {
+    const api = fakeApi(
+      live([
+        table({ link_id: 4, board: 12, alarms: ["illegal_move"] }),
+      ]),
+    );
+    api.liveGame.mockResolvedValue({
+      game: "g1",
+      status: "live",
+      result: null,
+      moves: ["e4", "e5"],
+      move_clocks: [5_370_000, 5_340_000],
+      white_ms: 5_370_000,
+      black_ms: 5_340_000,
+      running: "white",
+      start_fen: null,
+      reconstructed: 0,
+      guessed: 0,
+      reported_at: null,
+    });
+
+    const fg = foreground();
+    render(<LiveBoardsScreen ctx={ctxWith(api)} t={tournament()} onClose={() => undefined} foreground={fg.f} focusBoard={{ board: 12, linkId: 4 }} />);
+
+    // focusBoard opens the board sheet automatically.
+    await el("#live-sheet");
+    // Move clocks are rendered.
+    await waitFor(() => expect(document.querySelector("#live-moves .move-clk")?.textContent).toBe("1:29:30"));
+    // Share PGN button is present.
+    expect(document.querySelector("#live-share-pgn")).not.toBeNull();
+    // Snooze button toggles snoozed state.
+    fireEvent.click(await el("#live-snooze"));
+    expect((await el("#live-snooze")).textContent).toContain("Snoozed");
+
+    // Failed board command shows a Retry button that resends the exact command.
+    api.sendBoardCommand.mockRejectedValueOnce(new Error("timeout"));
+    fireEvent.click(await el("#cmd-flip"));
+    fireEvent.click(await el("#live-cmd-retry"));
+    await waitFor(() => expect(api.sendBoardCommand).toHaveBeenCalledTimes(2));
+
+    // LinkPanel search filters pairings.
+    fireEvent.click(await el("#cmd-link"));
+    await el("#live-link-991");
+    fireEvent.input(await el("#live-link-search"), { target: { value: "Player Four" } });
+    await waitFor(() => expect(document.querySelector("#live-link-991")).toBeNull());
+    expect(document.querySelector("#live-link-992")).not.toBeNull();
+
+    // Poll failure brings up persistent non-dismissible stale banner.
+    api.liveBoards.mockRejectedValueOnce(new Error("offline"));
+    fg.set(false);
+    fg.set(true);
+    await el("#live-stale-banner");
+    expect(document.querySelector("#live-stale-refresh")).not.toBeNull();
   });
 });

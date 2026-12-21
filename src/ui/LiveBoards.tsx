@@ -13,7 +13,7 @@ import { ApiError } from "../api";
 import { pushBack } from "../back";
 import { completeFen, fenProblem, isWhite, moveSquares, parseFen, pieceGlyph, squareName, type FenProblem } from "../fen";
 import { t as tr, type Key } from "../i18n";
-import { alarmKeys, useAlarmBuzz } from "../alarmBuzz";
+import { alarmKeys, BUZZ_ALARMS, clearSnooze, snoozeBoard, snoozedUntil, useAlarmBuzz } from "../alarmBuzz";
 import { useKeepAwake } from "../awake";
 import {
   ago,
@@ -22,20 +22,40 @@ import {
   commandKindLabel,
   commandStateText,
   finishLabel,
+  formatAge,
   formatClock,
   guessedRuns,
   health,
+  isFeedStale,
   isFinal,
+  isTableStale,
   liveErrorText,
   plyName,
   runName,
   stateLabel,
   stateTone,
+  type Health,
 } from "../liveBoards";
-import { poll, watchForeground, type Foreground } from "../poll";
+import { liveGamePgn } from "../pgn";
+import { shareText } from "../platform";
+import { fanoutForeground, poll, watchForeground, type Foreground } from "../poll";
+import type { LiveBoardTarget } from "../push";
+import {
+  clearSector,
+  filterLiveTables,
+  hasLiveAlarm,
+  hasLiveMismatch,
+  loadSector,
+  saveSector,
+  sectorScopeTournament,
+  sortAlarmsFirst,
+  type SectorFilter,
+} from "../sector";
 import type { Ctx } from "./App";
 import { describeError, Empty, Loading, Notice, resultLabel, Sheet, TopBar, TryAgain } from "./common";
 import { HoldButton } from "./HoldButton";
+import { MosaicControls, useKioskMode, useMosaicPaging, type CycleSeconds, type MosaicCols } from "./MosaicControls";
+import { SectorBar } from "./SectorBar";
 import "./liveBoards.css";
 
 const keyOf = (x: { link_id: number | null; board: number | null }) => `${x.link_id}:${x.board}`;
@@ -44,30 +64,84 @@ function errorText(e: unknown): string {
   return liveErrorText(e) ?? describeError(e);
 }
 
-export function LiveBoardsScreen(props: { ctx: Ctx; t: Tournament; onClose: () => void; foreground?: Foreground }) {
+export function LiveBoardsScreen(props: {
+  ctx: Ctx;
+  t: Tournament;
+  onClose: () => void;
+  foreground?: Foreground;
+  focusBoard?: LiveBoardTarget | null;
+}) {
   const { ctx, t } = props;
+  const scope = sectorScopeTournament(ctx.server.base, t.id);
   const [data, setData] = useState<LiveBoards | null>(null);
+  const [fetchedAt, setFetchedAt] = useState<number | null>(null);
+  const [pollMs, setPollMs] = useState(5000);
   const [error, setError] = useState<string | null>(null);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [mosaic, setMosaic] = useState(false);
+  const [cols, setCols] = useState<MosaicCols>("auto");
+  const [cycle, setCycle] = useState<CycleSeconds>(0);
+  const [filter, setFilter] = useState<SectorFilter>(() => loadSector(scope));
+  const [query, setQuery] = useState("");
+  const [pinAlarms, setPinAlarms] = useState(true);
+  const kiosk = useKioskMode();
   /** Commands this phone sent, as last heard of, by id: kept when they fall off the recent list. */
   const [mine, setMine] = useState<Record<number, BoardCommand>>({});
   const mineRef = useRef(mine);
   mineRef.current = mine;
   const [now, setNow] = useState(Date.now());
   const poller = useRef<{ now(): void } | null>(null);
+  const focusedRef = useRef<LiveBoardTarget | null>(null);
   const close = useRef(props.onClose);
   close.current = props.onClose;
+  const fg = useMemo(() => fanoutForeground(props.foreground ?? watchForeground), [props.foreground]);
+
+  useEffect(() => {
+    setFilter(loadSector(scope));
+  }, [scope]);
+
+  const updateFilter = (next: SectorFilter) => {
+    setFilter(next);
+    saveSector(scope, next);
+  };
+
+  const resetFilter = () => {
+    setFilter({});
+    clearSector(scope);
+  };
 
   useEffect(() => pushBack(() => close.current(), "screen"), []);
   useKeepAwake();
-  useAlarmBuzz(data && alarmKeys(data.tables.map((x) => ({ key: keyOf(x), alarms: x.alarms }))));
+
+  // Only buzz for alarms inside the arbiter's sector (table range + box).
+  const sectorTables = useMemo(
+    () => (data ? filterLiveTables(data.tables, { fromTable: filter.fromTable, toTable: filter.toTable, box: filter.box }) : null),
+    [data, filter.fromTable, filter.toTable, filter.box],
+  );
+  useAlarmBuzz(sectorTables && alarmKeys(sectorTables.map((x) => ({ key: keyOf(x), alarms: x.alarms }))));
+
+  // Push deep-link: open the board named in the notification once tables arrive.
+  useEffect(() => {
+    const target = props.focusBoard;
+    if (!target || !data || focusedRef.current === target) return;
+    const match = data.tables.find(
+      (x) =>
+        (target.linkId === undefined || x.link_id === target.linkId) &&
+        (x.board === target.board || x.table === target.board || x.board_no === target.board || x.pairing?.board === target.board),
+    );
+    if (match) {
+      focusedRef.current = target;
+      setOpenKey(keyOf(match));
+    }
+  }, [data, props.focusBoard]);
 
   useEffect(() => {
     const tick = async () => {
       try {
         const next = await ctx.api.liveBoards(t.id);
         setData(next);
+        setFetchedAt(Date.now());
+        setPollMs(Math.max(1000, (next.poll_seconds || 5) * 1000));
         setError(null);
         // Ours that left the recent list and are not settled: asked one by one.
         const listed = new Set(next.commands.map((c) => c.id));
@@ -88,19 +162,38 @@ export function LiveBoardsScreen(props: { ctx: Ctx; t: Tournament; onClose: () =
         throw e;
       }
     };
-    const p = poll(tick, 5, props.foreground ?? watchForeground);
+    const p = poll(tick, 5, fg);
     poller.current = p;
     return () => {
       p.stop();
       poller.current = null;
     };
-  }, [t.id]);
+  }, [t.id, fg]);
 
-  // The running clocks and the "ago"s move on between two reports.
+  // The running clocks and the "ago"s move on between two reports, paused while hidden.
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+    let active = typeof document === "undefined" || document.visibilityState !== "hidden";
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const start = () => {
+      if (timer) clearInterval(timer);
+      if (active) timer = setInterval(() => setNow(Date.now()), 1000);
+    };
+    start();
+    const undo = fg((isActive) => {
+      active = isActive;
+      if (active) {
+        setNow(Date.now());
+        start();
+      } else if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    });
+    return () => {
+      undo();
+      if (timer) clearInterval(timer);
+    };
+  }, [fg]);
 
   async function send(request: BoardCommandRequest): Promise<BoardCommand> {
     const command = await ctx.api.sendBoardCommand(t.id, request);
@@ -111,9 +204,25 @@ export function LiveBoardsScreen(props: { ctx: Ctx; t: Tournament; onClose: () =
 
   const boxes = useMemo(() => new Map((data?.boxes ?? []).map((b) => [b.link_id, b])), [data]);
   const open = data?.tables.find((x) => keyOf(x) === openKey) ?? null;
+  const feedStale = isFeedStale(fetchedAt, pollMs, now, Boolean(error));
+
+  const tablesInScope = useMemo(
+    () => (data ? filterLiveTables(data.tables, { ...filter, alarmsOnly: false }, query) : []),
+    [data, filter.fromTable, filter.toTable, filter.box, query],
+  );
+  const alarmCount = useMemo(() => tablesInScope.filter(hasLiveAlarm).length, [tablesInScope]);
+  const filteredTables = useMemo(() => {
+    if (!data) return [];
+    const base = filterLiveTables(data.tables, filter, query);
+    return pinAlarms ? sortAlarmsFirst(base, hasLiveAlarm) : base;
+  }, [data, filter, query, pinAlarms]);
+
+  const paging = useMosaicPaging(filteredTables.length, cols, cycle, open !== null, fg);
+  const mosaicTables = paging.paginate ? filteredTables.slice(paging.startIdx, paging.endIdx) : filteredTables;
+  const gridClass = cols === "auto" ? "live-mosaic-grid" : `live-mosaic-grid cols-${cols}`;
 
   return (
-    <div class={`live-screen ${mosaic ? "is-mosaic" : ""}`} id="live-boards">
+    <div class={`live-screen ${mosaic ? "is-mosaic" : ""} ${kiosk.kiosk ? "is-kiosk" : ""}`} id="live-boards">
       <TopBar
         title={tr("live.screen_title")}
         subtitle={t.name}
@@ -126,7 +235,10 @@ export function LiveBoardsScreen(props: { ctx: Ctx; t: Tournament; onClose: () =
               id="live-mosaic-toggle"
               class={`btn small ${mosaic ? "primary" : ""}`}
               aria-pressed={mosaic}
-              onClick={() => setMosaic((m) => !m)}
+              onClick={() => {
+                if (mosaic) kiosk.exit();
+                setMosaic((m) => !m);
+              }}
             >
               {mosaic ? tr("live.list") : tr("live.mosaic")}
             </button>
@@ -134,6 +246,14 @@ export function LiveBoardsScreen(props: { ctx: Ctx; t: Tournament; onClose: () =
         }
       />
       <main class="content">
+        {data && feedStale && fetchedAt !== null && (
+          <div class="live-stale-banner" id="live-stale-banner" role="status">
+            <span>{tr("live.stale_banner", { age: formatAge(now - fetchedAt) })}</span>
+            <button type="button" class="chip" id="live-stale-refresh" onClick={() => poller.current?.now()}>
+              {tr("live.refresh_now")}
+            </button>
+          </div>
+        )}
         {error && (
           <Notice kind="error" onClose={() => setError(null)}>
             {error}
@@ -145,33 +265,81 @@ export function LiveBoardsScreen(props: { ctx: Ctx; t: Tournament; onClose: () =
           <>
             {data.boxes.length > 0 && (
               <div class="live-boxes" id="live-boxes">
-                {data.boxes.map((b) => (
-                  <span key={b.link_id} class={`live-box ${b.online ? "online" : "offline"}`} id={`live-box-${b.link_id}`}>
-                    <span class="dot" aria-hidden="true" />
-                    {b.name || tr("live.box_unnamed")} · {b.online ? tr("live.box_online") : tr("live.box_offline", { when: ago(b.last_seen_at, now) ?? tr("live.never") })}
-                  </span>
-                ))}
+                {data.boxes.map((b) => {
+                  const selected = filter.box === String(b.link_id);
+                  return (
+                    <button
+                      type="button"
+                      key={b.link_id}
+                      class={`live-box ${b.online ? "online" : "offline"} ${selected ? "selected" : ""}`}
+                      id={`live-box-${b.link_id}`}
+                      aria-pressed={selected}
+                      onClick={() => updateFilter({ ...filter, box: selected ? undefined : String(b.link_id) })}
+                    >
+                      <span class="dot" aria-hidden="true" />
+                      {b.name || tr("live.box_unnamed")} · {b.online ? tr("live.box_online") : tr("live.box_offline", { when: ago(b.last_seen_at, now) ?? tr("live.never") })}
+                    </button>
+                  );
+                })}
               </div>
             )}
-            {data.tables.length === 0 && <Empty>{data.boxes.length ? tr("live.no_tables") : tr("live.no_boxes")}</Empty>}
-            {data.tables.length > 0 && !mosaic && (
-              <ul class="list live-list" id="live-tables">
-                {data.tables.map((x) => (
-                  <TableRow key={keyOf(x)} table={x} box={boxes.get(x.link_id)} now={now} onOpen={() => setOpenKey(keyOf(x))} />
-                ))}
-              </ul>
+            {data.tables.length > 0 && (
+              <SectorBar
+                idPrefix="live"
+                filter={filter}
+                onChange={updateFilter}
+                onClear={resetFilter}
+                query={query}
+                onQuery={setQuery}
+                showAlarms
+                alarmCount={alarmCount}
+                pinAlarms={pinAlarms}
+                onPinAlarms={setPinAlarms}
+                shownCount={filteredTables.length}
+                totalCount={data.tables.length}
+              />
             )}
             {data.tables.length > 0 && mosaic && (
-              <div class="live-mosaic-grid" id="live-mosaic">
-                {data.tables.map((x) => (
-                  <MosaicCard key={keyOf(x)} table={x} now={now} onOpen={() => setOpenKey(keyOf(x))} />
-                ))}
+              <MosaicControls
+                idPrefix="live"
+                cols={cols}
+                onCols={setCols}
+                cycle={cycle}
+                onCycle={setCycle}
+                page={paging.page}
+                pages={paging.pages}
+                onPage={paging.setPage}
+                kiosk={kiosk.kiosk}
+                onToggleKiosk={kiosk.toggle}
+              />
+            )}
+            {data.tables.length === 0 && <Empty>{data.boxes.length ? tr("live.no_tables") : tr("live.no_boxes")}</Empty>}
+            {data.tables.length > 0 && filteredTables.length === 0 && <Empty>{tr("sector.none_match")}</Empty>}
+            {filteredTables.length > 0 && !mosaic && (
+              <ul class="list live-list" id="live-tables">
+                {filteredTables.map((x) => {
+                  const tableStale = feedStale || isTableStale(x, now, fetchedAt);
+                  return <TableRow key={keyOf(x)} table={x} box={boxes.get(x.link_id)} now={now} stale={tableStale} onOpen={() => setOpenKey(keyOf(x))} />;
+                })}
+              </ul>
+            )}
+            {filteredTables.length > 0 && mosaic && (
+              <div class={gridClass} id="live-mosaic">
+                {mosaicTables.map((x) => {
+                  const tableStale = feedStale || isTableStale(x, now, fetchedAt);
+                  return <MosaicCard key={keyOf(x)} table={x} now={now} stale={tableStale} onOpen={() => setOpenKey(keyOf(x))} />;
+                })}
               </div>
             )}
             <p class="fine">{tr("live.fine")}</p>
           </>
         )}
       </main>
+      {kiosk.kiosk && (
+        <button type="button" class="btn kiosk-exit" id="live-kiosk-exit" onClick={kiosk.exit}>
+          {tr("mosaic.exit_fullscreen")}
+        </button>
+      )}
       {open && data && (
         <BoardSheet
           ctx={ctx}
@@ -180,6 +348,7 @@ export function LiveBoardsScreen(props: { ctx: Ctx; t: Tournament; onClose: () =
           box={boxes.get(open.link_id)}
           round={data.round}
           now={now}
+          stale={feedStale || isTableStale(open, now, fetchedAt)}
           commands={commandsFor(open, data.commands, mine)}
           send={send}
           onClose={() => setOpenKey(null)}
@@ -207,9 +376,9 @@ function pairingLine(x: LiveTable): string | null {
   return `${x.pairing.label}. ${x.pairing.white ?? "–"} – ${x.pairing.black ?? "–"}`;
 }
 
-function TableRow(props: { table: LiveTable; box: LiveBox | undefined; now: number; onOpen: () => void }) {
+function TableRow(props: { table: LiveTable; box: LiveBox | undefined; now: number; stale: boolean; onOpen: () => void }) {
   const x = props.table;
-  const h = health(x);
+  const h = health({ connected: x.connected, stale: props.stale });
   return (
     <li class="row">
       <button type="button" class="row-main live-row" id={`live-table-${x.link_id}-${x.board}`} onClick={props.onOpen}>
@@ -229,18 +398,20 @@ function TableRow(props: { table: LiveTable; box: LiveBox | undefined; now: numb
   );
 }
 
-function MosaicCard(props: { table: LiveTable; now: number; onOpen: () => void }) {
+function MosaicCard(props: { table: LiveTable; now: number; stale: boolean; onOpen: () => void }) {
   const x = props.table;
-  const wMs = clockNow(x, "white", props.now);
-  const bMs = clockNow(x, "black", props.now);
+  const h = health({ connected: x.connected, stale: props.stale });
+  const mismatch = hasLiveMismatch(x);
+  const wMs = clockNow(x, "white", props.now, props.stale);
+  const bMs = clockNow(x, "black", props.now, props.stale);
   const top = x.flipped
-    ? { name: x.pairing?.white, ms: wMs, run: x.running === "white" }
-    : { name: x.pairing?.black, ms: bMs, run: x.running === "black" };
+    ? { name: x.pairing?.white, ms: wMs, run: !props.stale && x.running === "white" }
+    : { name: x.pairing?.black, ms: bMs, run: !props.stale && x.running === "black" };
   const bot = x.flipped
-    ? { name: x.pairing?.black, ms: bMs, run: x.running === "black" }
-    : { name: x.pairing?.white, ms: wMs, run: x.running === "white" };
-  const alarm = x.alarms.length > 0 || x.guessed_plies.length > 0;
-  const tone = alarm ? "bad" : stateTone(x.state);
+    ? { name: x.pairing?.black, ms: bMs, run: !props.stale && x.running === "black" }
+    : { name: x.pairing?.white, ms: wMs, run: !props.stale && x.running === "white" };
+  const alarm = x.alarms.length > 0 || x.guessed_plies.length > 0 || mismatch || h === "lost";
+  const tone = alarm ? "bad" : h === "stale" ? "warn" : stateTone(x.state);
   return (
     <button
       type="button"
@@ -254,14 +425,14 @@ function MosaicCard(props: { table: LiveTable; now: number; onOpen: () => void }
       </span>
       <span class="live-mosaic-side">
         <span class="live-mosaic-who">{top.name ?? "–"}</span>
-        {top.ms !== null && <span class={`live-mosaic-clk ${top.run ? "running" : ""}`}>{formatClock(top.ms)}</span>}
+        {top.ms !== null && <span class={`live-mosaic-clk ${top.run ? "running" : ""} ${props.stale ? "frozen" : ""}`}>{formatClock(top.ms)}</span>}
       </span>
       <MiniBoard fen={x.fen} lastMove={x.last_move} flipped={x.flipped} size="mosaic" />
       <span class="live-mosaic-side">
         <span class="live-mosaic-who">{bot.name ?? "–"}</span>
-        {bot.ms !== null && <span class={`live-mosaic-clk ${bot.run ? "running" : ""}`}>{formatClock(bot.ms)}</span>}
+        {bot.ms !== null && <span class={`live-mosaic-clk ${bot.run ? "running" : ""} ${props.stale ? "frozen" : ""}`}>{formatClock(bot.ms)}</span>}
       </span>
-      <Chips table={x} />
+      <Chips table={x} health={h} mismatch={mismatch} />
     </button>
   );
 }
@@ -270,7 +441,7 @@ function StateBadge(props: { state: string }) {
   return <span class={`live-state ${stateTone(props.state)}`}>{stateLabel(props.state)}</span>;
 }
 
-function HealthLine(props: { table: LiveTable; box: LiveBox | undefined; now: number; health: ReturnType<typeof health> }) {
+function HealthLine(props: { table: LiveTable; box: LiveBox | undefined; now: number; health: Health }) {
   const seen = ago(props.table.last_seen, props.now);
   return (
     <span class={`live-health ${props.health}`}>
@@ -282,11 +453,15 @@ function HealthLine(props: { table: LiveTable; box: LiveBox | undefined; now: nu
   );
 }
 
-function Chips(props: { table: LiveTable }) {
+function Chips(props: { table: LiveTable; health?: Health; mismatch?: boolean }) {
   const x = props.table;
-  if (!x.alarms.length && !x.draft && !x.guessed_plies.length) return null;
+  const showHealth = props.health === "lost" || props.health === "stale";
+  if (!x.alarms.length && !x.draft && !x.guessed_plies.length && !showHealth && !props.mismatch) return null;
   return (
     <span class="live-chips">
+      {props.health === "lost" && <span class="live-chip alarm">{tr("live.health.lost")}</span>}
+      {props.health === "stale" && <span class="live-chip">{tr("live.health.stale")}</span>}
+      {props.mismatch && <span class="live-chip alarm">{tr("live.mismatch_short")}</span>}
       {x.alarms.map((a) => (
         <span key={a} class="live-chip alarm" title={x.alarm_detail ?? undefined}>
           {alarmLabel(a)}
@@ -318,6 +493,7 @@ interface MiniBoardProps {
   lastMove: string | null;
   flipped: boolean;
   size?: "small" | "large" | "mosaic";
+  diffSquares?: string[];
 }
 
 // Drawn again only when what it shows changes: the list redraws every second
@@ -325,7 +501,8 @@ interface MiniBoardProps {
 // is skipped by Preact. (Not preact/compat's memo: compat rewires onChange
 // app-wide.)
 export function MiniBoard(props: MiniBoardProps) {
-  return useMemo(() => drawBoard(props), [props.fen, props.lastMove, props.flipped, props.size]);
+  const diffKey = props.diffSquares?.join(",") ?? "";
+  return useMemo(() => drawBoard(props), [props.fen, props.lastMove, props.flipped, props.size, diffKey]);
 }
 
 function drawBoard(props: MiniBoardProps) {
@@ -339,15 +516,18 @@ function drawBoard(props: MiniBoardProps) {
     );
   }
   const marked = moveSquares(props.lastMove);
+  const diffSet = props.diffSquares?.length ? new Set(props.diffSquares) : null;
   const order = props.flipped ? [...squares.keys()].reverse() : [...squares.keys()];
   return (
     <span class={`mini-board ${size}`} role="img" aria-label={props.fen ?? ""} data-flipped={props.flipped ? "true" : "false"}>
       {order.map((i) => {
         const piece = squares[i];
+        const name = squareName(i);
         const dark = (Math.floor(i / 8) + (i % 8)) % 2 === 1;
         const last = marked && (marked[0] === i || marked[1] === i);
+        const diff = diffSet?.has(name) ?? false;
         return (
-          <span key={i} class={["sq", dark ? "dark" : "light", last ? "last" : ""].join(" ")} data-square={squareName(i)}>
+          <span key={i} class={["sq", dark ? "dark" : "light", last ? "last" : "", diff ? "diff" : ""].filter(Boolean).join(" ")} data-square={name}>
             {piece && <span class={`pc ${isWhite(piece) ? "w" : "b"}`}>{pieceGlyph(piece)}</span>}
           </span>
         );
@@ -375,6 +555,7 @@ function BoardSheet(props: {
   box: LiveBox | undefined;
   round: number | null;
   now: number;
+  stale: boolean;
   commands: BoardCommand[];
   send: (r: BoardCommandRequest) => Promise<BoardCommand>;
   onClose: () => void;
@@ -383,9 +564,12 @@ function BoardSheet(props: {
   const [game, setGame] = useState<LiveGame | null>(null);
   const [gameError, setGameError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lastFailed, setLastFailed] = useState<BoardCommandRequest | null>(null);
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  const [shared, setShared] = useState<string | null>(null);
+  const [, setSnoozeTick] = useState(0);
   const canCommand = !t.read_only;
 
   // The moves: when the sheet opens, and again whenever the board has more (or fewer).
@@ -420,6 +604,7 @@ function BoardSheet(props: {
   async function go(request: BoardCommandRequest) {
     setBusy(true);
     setError(null);
+    setLastFailed(null);
     try {
       await props.send(request);
       setAsk(null);
@@ -427,9 +612,16 @@ function BoardSheet(props: {
     } catch (e) {
       setAsk(null);
       setError(errorText(e));
+      setLastFailed(request);
     } finally {
       setBusy(false);
     }
+  }
+
+  async function sharePgn(g: LiveGame) {
+    const players = `${x.pairing?.white ?? "?"} - ${x.pairing?.black ?? "?"}`;
+    const outcome = await shareText(players, liveGamePgn(x, g, t.name));
+    setShared(outcome === "copied" ? tr("common.copied") : outcome === "failed" ? tr("common.could_not_share") : null);
   }
 
   const confirm = (key: string, request: BoardCommandRequest, vars: Record<string, string | number> = {}, danger = true) =>
@@ -446,6 +638,9 @@ function BoardSheet(props: {
   const canAccept = !!x.board_result && !!x.pairing && x.pairing.result === null && !!x.game;
   const runs = guessedRuns(x.guessed_plies);
   const pending = props.commands.filter((c) => !isFinal(c));
+  const boardKey = keyOf(x);
+  const snoozeUntil = snoozedUntil(boardKey, props.now);
+  const hasBuzzable = x.alarms.some((a) => BUZZ_ALARMS.includes(a));
 
   return (
     <Sheet title={tableTitle(x)} onClose={props.onClose}>
@@ -454,24 +649,56 @@ function BoardSheet(props: {
           {pairingLine(x) ?? tr("live.no_pairing")}
           <StateBadge state={x.state} />
         </p>
-        <HealthLine table={x} box={props.box} now={props.now} health={health(x)} />
+        <HealthLine table={x} box={props.box} now={props.now} health={health({ connected: x.connected, stale: props.stale })} />
         {x.alarm_detail && <p class="live-alarm-detail">{x.alarm_detail}</p>}
         <Chips table={x} />
+        {(hasBuzzable || snoozeUntil !== null) && (
+          <div class="live-snooze-row">
+            <button
+              type="button"
+              class={`chip ${snoozeUntil !== null ? "active" : ""}`}
+              id="live-snooze"
+              onClick={() => {
+                if (snoozeUntil !== null) clearSnooze(boardKey);
+                else snoozeBoard(boardKey);
+                setSnoozeTick((n) => n + 1);
+              }}
+            >
+              {snoozeUntil !== null
+                ? tr("live.snoozed", { m: Math.max(1, Math.ceil((snoozeUntil - props.now) / 60_000)) })
+                : tr("live.snooze")}
+            </button>
+          </div>
+        )}
 
         <div class="live-clock-row">
-          <Clock label={x.flipped ? white : black} side={x.flipped ? "white" : "black"} table={x} now={props.now} />
+          <Clock label={x.flipped ? white : black} side={x.flipped ? "white" : "black"} table={x} now={props.now} frozen={props.stale} />
         </div>
         <MiniBoard fen={x.fen} lastMove={x.last_move} flipped={x.flipped} />
         <div class="live-clock-row">
-          <Clock label={x.flipped ? black : white} side={x.flipped ? "black" : "white"} table={x} now={props.now} />
+          <Clock label={x.flipped ? black : white} side={x.flipped ? "black" : "white"} table={x} now={props.now} frozen={props.stale} />
         </div>
-        {x.running && x.running !== "none" && <p class="fine">{tr("live.clock_approx")}</p>}
+        {x.running && x.running !== "none" && !props.stale && <p class="fine">{tr("live.clock_approx")}</p>}
 
         <ResultLine table={x} />
 
         {error && (
-          <Notice kind="error" onClose={() => setError(null)}>
-            {error}
+          <Notice
+            kind="error"
+            onClose={() => {
+              setError(null);
+              setLastFailed(null);
+            }}
+          >
+            <span>{error}</span>
+            {lastFailed && (
+              <>
+                {" "}
+                <button type="button" class="chip" id="live-cmd-retry" disabled={busy} onClick={() => void go(lastFailed)}>
+                  {tr("live.retry")}
+                </button>
+              </>
+            )}
           </Notice>
         )}
 
@@ -551,6 +778,12 @@ function BoardSheet(props: {
 
         <h3>{tr("live.moves")}</h3>
         <Moves game={game} error={gameError} guessed={x.guessed_plies} hasGame={!!x.game} />
+        {game && game.moves.length > 0 && (
+          <button type="button" class="btn block" id="live-share-pgn" onClick={() => void sharePgn(game)}>
+            {tr("box.share_pgn")}
+          </button>
+        )}
+        {shared && <p class="fine">{shared}</p>}
 
         {canCommand && (
           <>
@@ -628,11 +861,11 @@ function BoardSheet(props: {
   }
 }
 
-function Clock(props: { label: string; side: "white" | "black"; table: LiveTable; now: number }) {
-  const ms = clockNow(props.table, props.side, props.now);
-  const running = props.table.running === props.side;
+function Clock(props: { label: string; side: "white" | "black"; table: LiveTable; now: number; frozen: boolean }) {
+  const ms = clockNow(props.table, props.side, props.now, props.frozen);
+  const running = !props.frozen && props.table.running === props.side;
   return (
-    <span class={`live-clock ${props.side} ${running ? "running" : ""}`} id={`live-clock-${props.side}`}>
+    <span class={`live-clock ${props.side} ${running ? "running" : ""} ${props.frozen ? "frozen" : ""}`} id={`live-clock-${props.side}`}>
       <span class="who">{props.label}</span>
       <span class="time">{formatClock(ms)}</span>
     </span>
@@ -646,11 +879,13 @@ function Moves(props: { game: LiveGame | null; error: string | null; guessed: nu
   const g = props.game;
   if (!g.moves.length) return <p class="fine">{tr("live.no_moves_yet")}</p>;
   const guessed = new Set(props.guessed);
-  const pairs: { n: number; plies: [number, string][] }[] = [];
+  const clocks = Array.isArray(g.move_clocks) ? g.move_clocks : [];
+  const pairs: { n: number; plies: [number, string, number | null][] }[] = [];
   g.moves.forEach((san, i) => {
     const ply = i + 1;
+    const clk = typeof clocks[i] === "number" ? clocks[i] : null;
     if (ply % 2 === 1) pairs.push({ n: (ply + 1) / 2, plies: [] });
-    pairs[pairs.length - 1].plies.push([ply, san]);
+    pairs[pairs.length - 1].plies.push([ply, san, clk]);
   });
   return (
     <>
@@ -659,9 +894,10 @@ function Moves(props: { game: LiveGame | null; error: string | null; guessed: nu
         {pairs.map((p) => (
           <li key={p.n}>
             <span class="n">{p.n}.</span>
-            {p.plies.map(([ply, san]) => (
+            {p.plies.map(([ply, san, clk]) => (
               <span key={ply} class={guessed.has(ply) ? "guessed" : ""} data-ply={ply}>
                 {san}
+                {clk !== null && <span class="move-clk">{formatClock(clk)}</span>}
               </span>
             ))}
           </li>
@@ -674,6 +910,7 @@ function Moves(props: { game: LiveGame | null; error: string | null; guessed: nu
 function LinkPanel(props: { ctx: Ctx; t: Tournament; round: number | null; onClose: () => void; onPick: (round: number, b: Board) => void }) {
   const [boards, setBoards] = useState<Board[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const n = props.round;
 
   useEffect(() => {
@@ -684,6 +921,13 @@ function LinkPanel(props: { ctx: Ctx; t: Tournament; round: number | null; onClo
     );
   }, [n]);
 
+  const q = query.trim().toLowerCase();
+  const shown = boards
+    ? q
+      ? boards.filter((b) => [b.label, b.board, b.white?.name, b.black?.name].some((v) => v !== null && v !== undefined && String(v).toLowerCase().includes(q)))
+      : boards
+    : null;
+
   return (
     <Sheet title={n ? tr("live.link_title", { round: n }) : tr("live.link")} onClose={props.onClose}>
       {!n && <Empty>{tr("live.link_no_round")}</Empty>}
@@ -691,17 +935,32 @@ function LinkPanel(props: { ctx: Ctx; t: Tournament; round: number | null; onClo
       {n && !boards && !error && <Loading />}
       {boards && boards.length === 0 && <Empty>{tr("live.link_no_boards")}</Empty>}
       {boards && boards.length > 0 && (
-        <ul class="list compact" id="live-link-boards">
-          {boards.map((b) => (
-            <li key={b.id} class="row">
-              <button type="button" class="row-main" id={`live-link-${b.id}`} onClick={() => props.onPick(n!, b)}>
-                <span class="row-title">
-                  {b.label}. {b.white?.name ?? "–"} – {b.black?.name ?? "–"}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          <input
+            type="search"
+            class="link-search"
+            id="live-link-search"
+            placeholder={tr("sector.search")}
+            aria-label={tr("sector.search")}
+            value={query}
+            onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+          />
+          {shown && shown.length === 0 ? (
+            <Empty>{tr("sector.none_match")}</Empty>
+          ) : (
+            <ul class="list compact" id="live-link-boards">
+              {(shown ?? []).map((b) => (
+                <li key={b.id} class="row">
+                  <button type="button" class="row-main" id={`live-link-${b.id}`} onClick={() => props.onPick(n!, b)}>
+                    <span class="row-title">
+                      {b.label}. {b.white?.name ?? "–"} – {b.black?.name ?? "–"}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </Sheet>
   );

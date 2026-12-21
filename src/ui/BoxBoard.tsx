@@ -7,10 +7,11 @@
 
 import { useEffect, useState } from "preact/hooks";
 import { OfflineError } from "../api";
+import { BUZZ_ALARMS, clearSnooze, snoozeBoard, snoozedUntil } from "../alarmBuzz";
 import type { BoxAlternatives, BoxBoard, BoxBoardDetail, BoxClient, BoxPairing, BoxState } from "../box";
 import { completeFen, fenProblem, parseFen, type FenProblem } from "../fen";
 import { t as tr, type Key } from "../i18n";
-import { finishLabel, formatClock, plyName, runName, stateLabel, stateTone } from "../liveBoards";
+import { ago, finishLabel, formatClock, plyName, runName, stateLabel, stateTone } from "../liveBoards";
 import { gamePgn } from "../pgn";
 import { shareText } from "../platform";
 import type { Act } from "./BoxScreen";
@@ -39,6 +40,9 @@ export function BoxBoardSheet(props: {
   client: BoxClient;
   board: BoxBoard;
   state: BoxState;
+  now: number;
+  stale: boolean;
+  snoozeKey: string;
   busy: boolean;
   act: Act;
   note: preact.ComponentChildren;
@@ -55,7 +59,13 @@ export function BoxBoardSheet(props: {
   /** What "the game ended here" took off, for "put them back". */
   const [undo, setUndo] = useState<string | null>(null);
   const [occupied, setOccupied] = useState<{ pairing: BoxPairing; round: number; by: string } | null>(null);
+  const [viewMode, setViewMode] = useState<"game" | "sensors">("game");
+  const [, setSnoozeTick] = useState(0);
   const may = state.may.change;
+
+  useEffect(() => {
+    setViewMode("game");
+  }, [b.id]);
 
   // The moves again whenever the board has something new to show.
   const version = JSON.stringify([b.game_no, b.fen, b.guessed_plies, b.board_no, b.round, b.result, b.draft?.id]);
@@ -147,6 +157,13 @@ export function BoxBoardSheet(props: {
     setAsk({ key, action, body, vars, about });
 
   const title = b.table !== null ? tr("live.table_n", { n: b.table, name: b.name }) : b.name;
+  const rawFen = detail?.raw_fen ?? b.raw_fen ?? null;
+  const diffSquares = detail?.diff_squares ?? b.diff_squares ?? [];
+  const showSensors = viewMode === "sensors" && rawFen !== null;
+  const seen = ago(detail?.last_seen ?? b.last_seen, props.now);
+  const clockCheck = detail?.clock_check ?? b.clock_check ?? null;
+  const snoozeUntil = snoozedUntil(props.snoozeKey, props.now);
+  const hasBuzzable = b.alarms.some((a) => BUZZ_ALARMS.includes(a));
 
   return (
     <Sheet title={title} onClose={props.onClose}>
@@ -157,14 +174,72 @@ export function BoxBoardSheet(props: {
         </p>
         <p class="fine">
           {b.connected ? tr("live.health.connected") : tr("live.health.lost")}
+          {seen && ` · ${tr("live.last_seen", { when: seen })}`}
           {b.serial && ` · ${tr("box.serial", { serial: b.serial })}`}
           {!b.enabled && ` · ${tr("box.switched_off")}`}
           {b.paused && ` · ${tr("live.state.paused")}`}
         </p>
+        {clockCheck && (
+          <div class="live-chips">
+            <span class={`live-chip ${clockCheck === "ok" ? "ok" : "alarm"}`} id="box-clock-check">
+              {clockCheck === "ok" ? tr("box.clock_ok") : tr("box.clock_check", { status: clockCheck })}
+            </span>
+          </div>
+        )}
+        {(hasBuzzable || snoozeUntil !== null) && (
+          <div class="live-snooze-row">
+            <button
+              type="button"
+              class={`chip ${snoozeUntil !== null ? "active" : ""}`}
+              id="box-snooze"
+              onClick={() => {
+                if (snoozeUntil !== null) clearSnooze(props.snoozeKey);
+                else snoozeBoard(props.snoozeKey);
+                setSnoozeTick((n) => n + 1);
+              }}
+            >
+              {snoozeUntil !== null
+                ? tr("live.snoozed", { m: Math.max(1, Math.ceil((snoozeUntil - props.now) / 60_000)) })
+                : tr("live.snooze")}
+            </button>
+          </div>
+        )}
 
-        <Side name={b.flipped ? b.white : b.black} fallback={b.flipped ? tr("live.white") : tr("live.black")} ms={b.flipped ? b.white_ms : b.black_ms} running={b.running === (b.flipped ? "white" : "black")} />
-        <MiniBoard fen={b.fen} lastMove={b.last_move} flipped={b.flipped} />
-        <Side name={b.flipped ? b.black : b.white} fallback={b.flipped ? tr("live.black") : tr("live.white")} ms={b.flipped ? b.black_ms : b.white_ms} running={b.running === (b.flipped ? "black" : "white")} />
+        {rawFen !== null && (
+          <div class="segmented box-sensor-toggle" id="box-sensor-toggle" role="group">
+            <button type="button" id="box-view-game" class={!showSensors ? "active" : ""} aria-pressed={!showSensors} onClick={() => setViewMode("game")}>
+              {tr("box.view_game")}
+            </button>
+            <button type="button" id="box-view-sensors" class={showSensors ? "active" : ""} aria-pressed={showSensors} onClick={() => setViewMode("sensors")}>
+              {tr("box.view_sensors", { n: diffSquares.length })}
+            </button>
+          </div>
+        )}
+        <Side
+          name={b.flipped ? b.white : b.black}
+          fallback={b.flipped ? tr("live.white") : tr("live.black")}
+          ms={b.flipped ? b.white_ms : b.black_ms}
+          running={b.running === (b.flipped ? "white" : "black")}
+          frozen={props.stale}
+        />
+        <MiniBoard
+          fen={showSensors ? rawFen : b.fen}
+          lastMove={showSensors ? null : b.last_move}
+          flipped={b.flipped}
+          diffSquares={showSensors ? diffSquares : undefined}
+        />
+        <Side
+          name={b.flipped ? b.black : b.white}
+          fallback={b.flipped ? tr("live.black") : tr("live.white")}
+          ms={b.flipped ? b.black_ms : b.white_ms}
+          running={b.running === (b.flipped ? "black" : "white")}
+          frozen={props.stale}
+        />
+        {showSensors && diffSquares.length > 0 && (
+          <p class="fine" id="box-sensors-diff">
+            {diffSquares.length === 1 ? tr("box.sensors_diff_one") : tr("box.sensors_diff_other", { n: diffSquares.length })}
+          </p>
+        )}
 
         {props.note}
         {error && (
@@ -512,10 +587,11 @@ function pairs(plies: { san: string; flags: string[] }[]) {
 }
 
 // The box counts the clocks; asked every two seconds, they are shown as they came.
-function Side(props: { name: string | null; fallback: string; ms: number | null; running: boolean }) {
+function Side(props: { name: string | null; fallback: string; ms: number | null; running: boolean; frozen?: boolean }) {
+  const running = !props.frozen && props.running;
   return (
     <div class="live-clock-row">
-      <span class={`live-clock ${props.running ? "running" : ""}`}>
+      <span class={`live-clock ${running ? "running" : ""} ${props.frozen ? "frozen" : ""}`}>
         <span class="who">{props.name ?? props.fallback}</span>
         <span class="time">{formatClock(props.ms)}</span>
       </span>
@@ -525,21 +601,43 @@ function Side(props: { name: string | null; fallback: string; ms: number | null;
 
 function LinkPanel(props: { tournament: BoxState["tournaments"][number] | null; onClose: () => void; onPick: (p: BoxPairing) => void }) {
   const t = props.tournament;
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const shown = t
+    ? q
+      ? t.pairings.filter((p) => [p.board, p.label, p.white, p.black].some((v) => v !== null && v !== undefined && String(v).toLowerCase().includes(q)))
+      : t.pairings
+    : [];
   return (
     <Sheet title={t ? tr("live.link_title", { round: t.round ?? 1 }) : tr("live.link")} onClose={props.onClose}>
       {(!t || t.pairings.length === 0) && <Empty>{tr("live.link_no_boards")}</Empty>}
       {t && t.pairings.length > 0 && (
-        <ul class="list compact" id="box-link-boards">
-          {t.pairings.map((p) => (
-            <li key={p.board} class="row">
-              <button type="button" class="row-main" id={`box-link-${p.board}`} onClick={() => props.onPick(p)}>
-                <span class="row-title">
-                  {p.label ?? p.board}. {p.white ?? "–"} – {p.black ?? "–"}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          <input
+            type="search"
+            class="link-search"
+            id="box-link-search"
+            placeholder={tr("sector.search")}
+            aria-label={tr("sector.search")}
+            value={query}
+            onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+          />
+          {shown.length === 0 ? (
+            <Empty>{tr("sector.none_match")}</Empty>
+          ) : (
+            <ul class="list compact" id="box-link-boards">
+              {shown.map((p) => (
+                <li key={p.board} class="row">
+                  <button type="button" class="row-main" id={`box-link-${p.board}`} onClick={() => props.onPick(p)}>
+                    <span class="row-title">
+                      {p.label ?? p.board}. {p.white ?? "–"} – {p.black ?? "–"}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </Sheet>
   );

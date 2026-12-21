@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { OfflineError, type Tournament, type TournamentLine } from "../api";
+import type { LiveBoardTarget } from "../push";
+import { watchForeground, type Foreground } from "../poll";
 import type { Ctx } from "./App";
 import { describeError, Loading, Notice, TopBar, TryAgain } from "./common";
 import { t as tr } from "../i18n";
@@ -10,6 +12,7 @@ import { MoreScreen } from "./MoreScreen";
 import { TeamsScreen } from "./TeamsScreen";
 import { TeamStandingsScreen } from "./TeamStandings";
 import { RelayBanner, RelayCommands } from "./RelayCommands";
+import { LiveBoardsScreen } from "./LiveBoards";
 import { writableWhenRelayed } from "../relay";
 import { hallRoutes } from "../hall";
 
@@ -18,13 +21,25 @@ const RELAY_REFRESH_MS = 2 * 60_000;
 
 type Tab = "round" | "teams" | "standings" | "players" | "more";
 
-export function TournamentView(props: { ctx: Ctx; line: TournamentLine; onBack: () => void }) {
+export function TournamentView(props: {
+  ctx: Ctx;
+  line: TournamentLine;
+  onBack: () => void;
+  initialLiveBoard?: LiveBoardTarget | null;
+  onClearLiveBoard?: () => void;
+  foreground?: Foreground;
+}) {
   const { ctx, line } = props;
   const [t, setT] = useState<Tournament | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("round");
   // Opened from what the cloud last said, because the cloud cannot be reached now.
   const [kept, setKept] = useState(false);
+  const [deepLinkBoard, setDeepLinkBoard] = useState<LiveBoardTarget | null>(props.initialLiveBoard ?? null);
+
+  useEffect(() => {
+    if (props.initialLiveBoard) setDeepLinkBoard(props.initialLiveBoard);
+  }, [props.initialLiveBoard]);
 
   // Only the newest read may land: the relay timer, a pairing and an answered
   // command all reload, and a slow older answer must not undo a newer one.
@@ -64,9 +79,30 @@ export function TournamentView(props: { ctx: Ctx; line: TournamentLine; onBack: 
   const relayed = !!t?.relay;
   useEffect(() => {
     if (!relayed) return;
-    const timer = setInterval(() => void load(), RELAY_REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [relayed, line.id]);
+    const fg = props.foreground ?? watchForeground;
+    let active = typeof document === "undefined" || document.visibilityState !== "hidden";
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const start = () => {
+      if (timer) clearInterval(timer);
+      if (active) timer = setInterval(() => void load(), RELAY_REFRESH_MS);
+    };
+    start();
+    const undo = fg((isActive) => {
+      if (isActive === active) return;
+      active = isActive;
+      if (active) {
+        void load();
+        start();
+      } else if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    });
+    return () => {
+      undo();
+      if (timer) clearInterval(timer);
+    };
+  }, [relayed, line.id, props.foreground]);
 
   const can = (c: string) => t?.can.includes(c as never) ?? false;
   const tabs: { id: Tab; label: string; show: boolean }[] = [
@@ -134,6 +170,18 @@ export function TournamentView(props: { ctx: Ctx; line: TournamentLine; onBack: 
             </button>
           ))}
       </nav>
+      {t && deepLinkBoard && (
+        <LiveBoardsScreen
+          ctx={ctx}
+          t={t}
+          focusBoard={deepLinkBoard}
+          foreground={props.foreground}
+          onClose={() => {
+            setDeepLinkBoard(null);
+            props.onClearLiveBoard?.();
+          }}
+        />
+      )}
     </div>
   );
 }
