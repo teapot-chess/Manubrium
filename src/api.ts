@@ -877,6 +877,9 @@ export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
 const PREFIX = "/api/manubrium/v1";
 
+/** Upper bound on a single cloud request so a half-open socket never stalls polling or outbox flushes. */
+export const CLOUD_TIMEOUT_MS = 12_000;
+
 /** What a client does with the relay's answers; see src/relay.ts. */
 export interface ClientOptions {
   /** The Idempotency-Key of each write, kept while its answer is missing. */
@@ -1024,11 +1027,16 @@ async function call<T>(
   const cloud = async (): Promise<Answer> => {
     let response: Response;
     try {
-      response = await fetchImpl(base + PREFIX + path, {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
+      response = await fetchWithin(
+        fetchImpl,
+        base + PREFIX + path,
+        {
+          method,
+          headers,
+          body: body === undefined ? undefined : JSON.stringify(body),
+        },
+        CLOUD_TIMEOUT_MS,
+      );
     } catch (error) {
       throw new OfflineError(error instanceof Error && error.message ? tr("api.no_connection_detail", { detail: error.message }) : undefined);
     }
@@ -1369,10 +1377,15 @@ export function client(base: string, token: string, fetchImpl: FetchLike = fetch
       // Not JSON: the JPEG itself, so not through `call`.
       let response: Response;
       try {
-        response = await fetchImpl(`${base}${PREFIX}${t(id)}/incidents/${incident}/photo`, {
-          method: "GET",
-          headers: { authorization: `Bearer ${token}`, accept: "image/jpeg" },
-        });
+        response = await fetchWithin(
+          fetchImpl,
+          `${base}${PREFIX}${t(id)}/incidents/${incident}/photo`,
+          {
+            method: "GET",
+            headers: { authorization: `Bearer ${token}`, accept: "image/jpeg" },
+          },
+          CLOUD_TIMEOUT_MS,
+        );
       } catch {
         throw new OfflineError();
       }

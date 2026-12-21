@@ -56,17 +56,44 @@ export function withEvent(all: PushEvent[], chosen: PushEvent[], event: PushEven
   return all.filter((e) => (e === event ? on : chosen.includes(e)));
 }
 
+/** Deep-link target for a `board_alarm` push notification. */
+export interface LiveBoardTarget {
+  board: number;
+  linkId?: number;
+  round?: number;
+}
+
+export interface TapTarget {
+  base: string;
+  tournament: number;
+  liveBoard?: LiveBoardTarget;
+}
+
 /**
  * Where a tapped notification goes: the server it came from (`tag` is what
- * the app registered with, the server's base) and the tournament. Null when
- * the phone no longer has that server.
+ * the app registered with, the server's base) and the tournament, plus the
+ * live board target when tapping a `board_alarm` notification carrying a board
+ * number. Null when the phone no longer has that server.
  */
-export function tapTarget(data: Record<string, unknown>, servers: SavedServer[]): { base: string; tournament: number } | null {
+export function tapTarget(data: Record<string, unknown>, servers: SavedServer[]): TapTarget | null {
   const tournament = Number(data.tournament);
   if (!Number.isInteger(tournament) || tournament <= 0) return null;
   const tag = typeof data.tag === "string" ? data.tag : "";
   const server = servers.find((s) => s.base === tag) ?? (servers.length === 1 && !tag ? servers[0] : undefined);
-  return server ? { base: server.base, tournament } : null;
+  if (!server) return null;
+  const out: TapTarget = { base: server.base, tournament };
+  if (data.kind === "board_alarm" && data.board !== undefined) {
+    const board = Number(data.board);
+    if (Number.isInteger(board) && board > 0) {
+      const liveBoard: LiveBoardTarget = { board };
+      const linkId = Number(data.link_id ?? data.linkId);
+      if (Number.isInteger(linkId) && linkId > 0) liveBoard.linkId = linkId;
+      const round = Number(data.round);
+      if (Number.isInteger(round) && round > 0) liveBoard.round = round;
+      out.liveBoard = liveBoard;
+    }
+  }
+  return out;
 }
 
 export class PushManager {

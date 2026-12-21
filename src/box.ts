@@ -106,6 +106,10 @@ export interface BoxBoard {
   missing: { square: string; text: string; ack: boolean }[];
   start_wrong: { findings: string[]; startable: boolean } | null;
   no_clock: boolean;
+  clock_check?: string | null;
+  last_seen?: string | null;
+  raw_fen?: string | null;
+  diff_squares?: string[];
   white: string | null;
   black: string | null;
   notes: string[];
@@ -243,12 +247,16 @@ export function boxClient(base: string, token: string | null, fetchImpl: FetchLi
     }
 
     let response: Response;
+    const abort = typeof AbortController === "function" ? new AbortController() : null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const late = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("timeout")), TIMEOUT_MS);
+        timer = setTimeout(() => {
+          abort?.abort();
+          reject(new Error("timeout"));
+        }, TIMEOUT_MS);
       });
-      response = await Promise.race([fetchImpl(base + PREFIX + path, init), late]);
+      response = await Promise.race([fetchImpl(base + PREFIX + path, abort ? { ...init, signal: abort.signal } : init), late]);
     } catch {
       throw new OfflineError(tr("box.err.unreachable"));
     } finally {

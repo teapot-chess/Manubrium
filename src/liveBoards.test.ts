@@ -8,15 +8,19 @@ import {
   boxErrorText,
   clockNow,
   commandStateText,
+  formatAge,
   formatClock,
   guessedRuns,
   health,
+  isFeedStale,
+  isTableStale,
   liveErrorText,
   runName,
+  STALE_AGE_MS,
   stateLabel,
   stateTone,
 } from "./liveBoards";
-import { poll, type Foreground } from "./poll";
+import { backoffDelayMs, MAX_SECONDS, MIN_SECONDS, poll, type Foreground } from "./poll";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -105,6 +109,11 @@ describe("the clocks", () => {
     expect(clockNow({ ...table, white_ms: null }, "white", base)).toBeNull();
   });
 
+  it("freezes clocks when the table or feed is stale", () => {
+    expect(clockNow({ ...table, stale: true }, "white", base + 30_000)).toBe(300_000);
+    expect(clockNow(table, "white", base + 30_000, true)).toBe(300_000);
+  });
+
   it("read as a chess clock does", () => {
     expect(formatClock(5_371_000)).toBe("1:29:31");
     expect(formatClock(65_400)).toBe("1:05");
@@ -139,6 +148,26 @@ describe("a board's health and words", () => {
     expect(stateTone("levitating")).toBe("plain");
     expect(alarmLabel("out_of_turn")).toBe("out of turn");
     expect(alarmLabel("cat_on_board")).toBe("cat_on_board");
+  });
+
+  it("computes feed and table staleness and formats age", () => {
+    const now = Date.parse("2026-11-08T10:20:00Z");
+    expect(isFeedStale(null, 5000, now)).toBe(false);
+    expect(isFeedStale(now - 5_000, 5000, now, false)).toBe(false);
+    expect(isFeedStale(now - 13_000, 5000, now, false)).toBe(true);
+    expect(isFeedStale(now - 1_000, 5000, now, true)).toBe(true);
+
+    const freshIso = new Date(now - 10_000).toISOString();
+    const oldIso = new Date(now - STALE_AGE_MS - 1_000).toISOString();
+    expect(isTableStale({ stale: false, clock_at: freshIso, last_seen: freshIso }, now, now - 1_000)).toBe(false);
+    expect(isTableStale({ stale: true, clock_at: freshIso, last_seen: freshIso }, now, now - 1_000)).toBe(true);
+    expect(isTableStale({ stale: false, clock_at: oldIso, last_seen: freshIso }, now, now - 1_000)).toBe(true);
+    expect(isTableStale({ stale: false, clock_at: freshIso, last_seen: oldIso }, now, now - 1_000)).toBe(true);
+    expect(isTableStale({ stale: false, clock_at: freshIso, last_seen: freshIso }, now, now - STALE_AGE_MS - 1_000)).toBe(true);
+
+    expect(formatAge(15_000)).toBe("15 s");
+    expect(formatAge(125_000)).toBe("2m 05s");
+    expect(formatAge(4_320_000)).toBe("1h 12m");
   });
 
   it("groups guessed plies into runs", () => {
@@ -275,10 +304,49 @@ describe("polling", () => {
     expect(tick).toHaveBeenCalledTimes(1);
   });
 
-  it("carries on after a failed tick", async () => {
-    const tick = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(5);
-    const p = poll(tick, 5, foreground().f);
+  it("backs off exponentially with jitter after failures and resets on success", async () => {
+    expect(backoffDelayMs(5, 0)).toBe(5_000);
+    // At failures=1, base=5 -> 10s; jitter range [0.75, 1.25] => [7500, 12500]
+    expect(backoffDelayMs(5, 1, () => 0)).toBe(7_500);
+    expect(backoffDelayMs(5, 1, () => 0.5)).toBe(10_000);
+    expect(backoffDelayMs(5, 1, () => 1)).toBe(12_500);
+    // Caps at MAX_SECONDS even with high failures and max jitter.
+    expect(backoffDelayMs(5, 10, () => 1)).toBe(MAX_SECONDS * 1000);
+    expect(backoffDelayMs(1, 0)).toBe(MIN_SECONDS * 1000);
+
+    const tick = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new Error("still offline"))
+      .mockResolvedValue(5);
+    const p = poll(tick, 5, foreground().f, () => 0.5);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tick).toHaveBeenCalledTimes(1);
+    // First failure -> 10s delay
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(tick).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(tick).toHaveBeenCalledTimes(2);
+    // Second failure -> 20s delay
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(tick).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(tick).toHaveBeenCalledTimes(3);
+    // Success resets back to 5s
     await vi.advanceTimersByTimeAsync(5_000);
+    expect(tick).toHaveBeenCalledTimes(4);
+    p.stop();
+  });
+
+  it("resets backoff immediately on now() and foreground resume", async () => {
+    const tick = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(5);
+    const fg = foreground();
+    const p = poll(tick, 5, fg.f, () => 0.5);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tick).toHaveBeenCalledTimes(1);
+    fg.set(false);
+    fg.set(true);
+    await vi.advanceTimersByTimeAsync(0);
     expect(tick).toHaveBeenCalledTimes(2);
     p.stop();
   });

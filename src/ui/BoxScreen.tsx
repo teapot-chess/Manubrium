@@ -10,7 +10,7 @@
 // foreground: a touched board has to light up while the piece is still in
 // the arbiter's hand.
 
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { OfflineError, type Tournament } from "../api";
 import { pushBack } from "../back";
 import {
@@ -34,14 +34,17 @@ import { buzz } from "../haptics";
 import { alarmKeys, useAlarmBuzz } from "../alarmBuzz";
 import { useKeepAwake } from "../awake";
 import { t as tr, type Key } from "../i18n";
-import { stateLabel, stateTone } from "../liveBoards";
+import { ago, formatAge, formatClock, isFeedStale, stateLabel, stateTone } from "../liveBoards";
 import { native, scanQr, vaultOnly } from "../platform";
-import { poll, watchForeground, type Foreground } from "../poll";
+import { fanoutForeground, poll, watchForeground, type Foreground } from "../poll";
+import { clearSector, filterBoxBoards, hasBoxAlarm, loadSector, saveSector, sectorScopeBox, sortAlarmsFirst, type SectorFilter } from "../sector";
 import type { Ctx } from "./App";
 import { BoxBoardSheet } from "./BoxBoard";
 import { BoxList } from "./BoxList";
 import { describeError, Empty, Loading, Notice, resultLabel, Sheet, TopBar } from "./common";
 import { MiniBoard } from "./LiveBoards";
+import { MosaicControls, useKioskMode, useMosaicPaging, type CycleSeconds, type MosaicCols } from "./MosaicControls";
+import { SectorBar } from "./SectorBar";
 import "./liveBoards.css";
 import "./box.css";
 
@@ -73,8 +76,17 @@ export function BoxScreen(props: BoxScreenProps) {
   const [known, setKnown] = useState<Boxes>({ boxes: [], last: null });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [mosaic, setMosaic] = useState(false);
+  const kiosk = useKioskMode();
   const close = useRef(props.onClose);
   close.current = props.onClose;
+
+  useEffect(() => {
+    if (stage.at !== "hall") {
+      setMosaic(false);
+      kiosk.exit();
+    }
+  }, [stage.at]);
 
   useEffect(() => pushBack(() => close.current(), "screen"), []);
 
@@ -93,13 +105,18 @@ export function BoxScreen(props: BoxScreenProps) {
   useEffect(() => {
     void (async () => {
       const held = await reload();
+      const preferred = held.last
+        ? held.boxes.find((b) => b.base === held.last && b.token)
+        : held.boxes.length === 1 && held.boxes[0].token
+          ? held.boxes[0]
+          : undefined;
       if (props.initial) {
         setStage({ at: "address" });
         await connect(props.initial);
-      } else if (held.boxes.length === 1 && held.boxes[0].token) {
-        // The one box this phone knows: straight in.
+      } else if (preferred) {
+        // The last used box, or the only box this phone knows: straight in.
         setStage({ at: "list" });
-        await openSaved(held.boxes[0]);
+        await openSaved(preferred);
       } else {
         setStage({ at: held.boxes.length ? "list" : "address" });
       }
@@ -205,8 +222,29 @@ export function BoxScreen(props: BoxScreenProps) {
   };
 
   return (
-    <div class="live-screen" id="box-screen">
-      <TopBar title={stage.at === "hall" ? stage.box.label : tr("box.title")} subtitle={stage.at === "hall" ? stage.box.base : undefined} onBack={props.onClose} backLabel={tr("common.back")} />
+    <div class={`live-screen ${stage.at === "hall" && mosaic ? "is-mosaic" : ""} ${stage.at === "hall" && kiosk.kiosk ? "is-kiosk" : ""}`} id="box-screen">
+      <TopBar
+        title={stage.at === "hall" ? stage.box.label : tr("box.title")}
+        subtitle={stage.at === "hall" ? stage.box.base : undefined}
+        onBack={props.onClose}
+        backLabel={tr("common.back")}
+        right={
+          stage.at === "hall" ? (
+            <button
+              type="button"
+              id="box-mosaic-toggle"
+              class={`btn small ${mosaic ? "primary" : ""}`}
+              aria-pressed={mosaic}
+              onClick={() => {
+                if (mosaic) kiosk.exit();
+                setMosaic((m) => !m);
+              }}
+            >
+              {mosaic ? tr("live.list") : tr("live.mosaic")}
+            </button>
+          ) : undefined
+        }
+      />
       <main class="content">
         {error && (
           <Notice kind="error" onClose={() => setError(null)}>
@@ -255,6 +293,10 @@ export function BoxScreen(props: BoxScreenProps) {
             box={stage.box}
             tournament={props.tournament}
             foreground={props.foreground}
+            mosaic={mosaic}
+            kiosk={kiosk.kiosk}
+            onToggleKiosk={kiosk.toggle}
+            onExitKiosk={kiosk.exit}
             onSignedOut={() => refused(stage.box)}
             onSwitch={() => {
               setError(null);
@@ -340,9 +382,22 @@ interface Ask {
 /** One action: runs it, says what the box said, asks the box again. */
 export type Act = (run: () => Promise<BoxAnswer>) => Promise<BoxAnswer | null>;
 
-function Hall(props: { box: SavedBox; tournament?: { ctx: Ctx; t: Tournament }; foreground?: Foreground; onSignedOut: () => void; onSwitch: () => void }) {
+function Hall(props: {
+  box: SavedBox;
+  tournament?: { ctx: Ctx; t: Tournament };
+  foreground?: Foreground;
+  mosaic: boolean;
+  kiosk: boolean;
+  onToggleKiosk: () => void;
+  onExitKiosk: () => void;
+  onSignedOut: () => void;
+  onSwitch: () => void;
+}) {
+  const scope = sectorScopeBox(props.box.base);
   const [client] = useState<BoxClient>(() => boxClient(props.box.base, props.box.token));
   const [state, setState] = useState<BoxState | null>(null);
+  const [fetchedAt, setFetchedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
   /** Why the last poll failed; the last good answer stays on screen. */
   const [lost, setLost] = useState<string | null>(null);
   const [note, setNote] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -350,11 +405,36 @@ function Hall(props: { box: SavedBox; tournament?: { ctx: Ctx; t: Tournament }; 
   const [openId, setOpenId] = useState<number | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [panel, setPanel] = useState<"tools" | null>(null);
+  const [filter, setFilter] = useState<SectorFilter>(() => loadSector(scope));
+  const [query, setQuery] = useState("");
+  const [pinAlarms, setPinAlarms] = useState(true);
+  const [cols, setCols] = useState<MosaicCols>("auto");
+  const [cycle, setCycle] = useState<CycleSeconds>(0);
   const poller = useRef<{ now(): void } | null>(null);
   const leave = useRef(props.onSignedOut);
   leave.current = props.onSignedOut;
+  const fg = useMemo(() => fanoutForeground(props.foreground ?? watchForeground), [props.foreground]);
   useKeepAwake();
-  useAlarmBuzz(state && alarmKeys(state.boards.map((x) => ({ key: String(x.id), alarms: x.alarms }))));
+
+  useEffect(() => {
+    setFilter(loadSector(scope));
+  }, [scope]);
+
+  const updateFilter = (next: SectorFilter) => {
+    setFilter(next);
+    saveSector(scope, next);
+  };
+
+  const resetFilter = () => {
+    setFilter({});
+    clearSector(scope);
+  };
+
+  const sectorBoards = useMemo(
+    () => (state ? filterBoxBoards(state.boards, { fromTable: filter.fromTable, toTable: filter.toTable }) : null),
+    [state, filter.fromTable, filter.toTable],
+  );
+  useAlarmBuzz(sectorBoards && alarmKeys(sectorBoards.map((x) => ({ key: `${props.box.base}:${x.id}`, alarms: x.alarms }))));
 
   const signedOut = (e: unknown) => e instanceof BoxError && e.status === 401;
 
@@ -362,6 +442,7 @@ function Hall(props: { box: SavedBox; tournament?: { ctx: Ctx; t: Tournament }; 
     const tick = async () => {
       try {
         setState(await client.state());
+        setFetchedAt(Date.now());
         setLost(null);
         return 2;
       } catch (e) {
@@ -370,13 +451,37 @@ function Hall(props: { box: SavedBox; tournament?: { ctx: Ctx; t: Tournament }; 
         throw e;
       }
     };
-    const p = poll(tick, 2, props.foreground ?? watchForeground);
+    const p = poll(tick, 2, fg);
     poller.current = p;
     return () => {
       p.stop();
       poller.current = null;
     };
-  }, [client]);
+  }, [client, fg]);
+
+  useEffect(() => {
+    let active = typeof document === "undefined" || document.visibilityState !== "hidden";
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const start = () => {
+      if (timer) clearInterval(timer);
+      if (active) timer = setInterval(() => setNow(Date.now()), 1000);
+    };
+    start();
+    const undo = fg((isActive) => {
+      active = isActive;
+      if (active) {
+        setNow(Date.now());
+        start();
+      } else if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    });
+    return () => {
+      undo();
+      if (timer) clearInterval(timer);
+    };
+  }, [fg]);
 
   const act: Act = async (run) => {
     setBusy(true);
@@ -398,6 +503,18 @@ function Hall(props: { box: SavedBox; tournament?: { ctx: Ctx; t: Tournament }; 
     }
   };
 
+  const boards = useMemo(() => (state ? byTable(state.boards) : []), [state]);
+  const boardsInScope = useMemo(() => filterBoxBoards(boards, { ...filter, alarmsOnly: false }, query), [boards, filter.fromTable, filter.toTable, query]);
+  const alarmCount = useMemo(() => boardsInScope.filter(hasBoxAlarm).length, [boardsInScope]);
+  const displayed = useMemo(() => {
+    const filtered = filterBoxBoards(boards, filter, query);
+    return pinAlarms ? sortAlarmsFirst(filtered, hasBoxAlarm) : filtered;
+  }, [boards, filter, query, pinAlarms]);
+  const open = state?.boards.find((b) => b.id === openId) ?? null;
+  const paging = useMosaicPaging(displayed.length, cols, cycle, open !== null, fg);
+  const mosaicBoards = paging.paginate ? displayed.slice(paging.startIdx, paging.endIdx) : displayed;
+  const gridClass = cols === "auto" ? "live-mosaic-grid" : `live-mosaic-grid cols-${cols}`;
+
   if (!state)
     return (
       <>
@@ -411,9 +528,8 @@ function Hall(props: { box: SavedBox; tournament?: { ctx: Ctx; t: Tournament }; 
     );
 
   const may = state.may.change;
-  const boards = byTable(state.boards);
-  const open = state.boards.find((b) => b.id === openId) ?? null;
   const touched = state.last_touch && state.last_touch.ms_ago < 6000 ? state.last_touch.board_id : null;
+  const feedStale = isFeedStale(fetchedAt, 2000, now, Boolean(lost));
 
   const noteView = note && (
     <Notice kind={note.kind} onClose={() => setNote(null)}>
@@ -423,6 +539,14 @@ function Hall(props: { box: SavedBox; tournament?: { ctx: Ctx; t: Tournament }; 
 
   return (
     <>
+      {feedStale && fetchedAt !== null && (
+        <div class="live-stale-banner" id="box-stale-banner" role="status">
+          <span>{tr("live.stale_banner", { age: formatAge(now - fetchedAt) })}</span>
+          <button type="button" class="chip" id="box-stale-refresh" onClick={() => poller.current?.now()}>
+            {tr("live.refresh_now")}
+          </button>
+        </div>
+      )}
       {lost && <Notice kind="error">{lost}</Notice>}
       {!open && noteView}
       {!may && <Notice kind="info">{tr("box.look_only")}</Notice>}
@@ -437,13 +561,57 @@ function Hall(props: { box: SavedBox; tournament?: { ctx: Ctx; t: Tournament }; 
       {boards.length === 0 && <Empty>{tr("box.no_boards")}</Empty>}
       {boards.length > 0 && (
         <>
-          <ul class="list live-list" id="box-boards">
-            {boards.map((b) => (
-              <BoardRow key={b.id} board={b} touched={touched === b.id} onOpen={() => setOpenId(b.id)} />
-            ))}
-          </ul>
+          <SectorBar
+            idPrefix="box"
+            filter={filter}
+            onChange={updateFilter}
+            onClear={resetFilter}
+            query={query}
+            onQuery={setQuery}
+            showAlarms
+            alarmCount={alarmCount}
+            pinAlarms={pinAlarms}
+            onPinAlarms={setPinAlarms}
+            shownCount={displayed.length}
+            totalCount={boards.length}
+          />
+          {props.mosaic && (
+            <MosaicControls
+              idPrefix="box"
+              cols={cols}
+              onCols={setCols}
+              cycle={cycle}
+              onCycle={setCycle}
+              page={paging.page}
+              pages={paging.pages}
+              onPage={paging.setPage}
+              kiosk={props.kiosk}
+              onToggleKiosk={props.onToggleKiosk}
+            />
+          )}
+          {displayed.length === 0 && <Empty>{tr("sector.none_match")}</Empty>}
+          {displayed.length > 0 && !props.mosaic && (
+            <ul class="list live-list" id="box-boards">
+              {displayed.map((b) => (
+                <BoardRow key={b.id} board={b} touched={touched === b.id} now={now} onOpen={() => setOpenId(b.id)} />
+              ))}
+            </ul>
+          )}
+          {displayed.length > 0 && props.mosaic && (
+            <div class={gridClass} id="box-mosaic">
+              {mosaicBoards.map((b) => (
+                <BoxMosaicCard key={b.id} board={b} touched={touched === b.id} stale={feedStale} onOpen={() => setOpenId(b.id)} />
+              ))}
+            </div>
+          )}
           <p class="fine">{tr("box.which_board")}</p>
         </>
+      )}
+
+      {props.kiosk && (
+        <button type="button" class="btn kiosk-exit" id="box-kiosk-exit" onClick={props.onExitKiosk}>
+          {tr("mosaic.exit_fullscreen")}
+        </button>
       )}
 
       {may && (
@@ -460,6 +628,9 @@ function Hall(props: { box: SavedBox; tournament?: { ctx: Ctx; t: Tournament }; 
           client={client}
           board={open}
           state={state}
+          now={now}
+          stale={feedStale}
+          snoozeKey={`${props.box.base}:${open.id}`}
           busy={busy}
           act={act}
           note={noteView || null}
@@ -495,9 +666,16 @@ export function boardTitle(b: BoxBoard): string {
   return b.table !== null ? tr("live.table_n", { n: b.table, name: b.name }) : b.name;
 }
 
-function BoardRow(props: { board: BoxBoard; touched: boolean; onOpen: () => void }) {
+function ClockCheckChip(props: { status: string | null | undefined }) {
+  if (!props.status) return null;
+  if (props.status === "ok") return <span class="live-chip ok">{tr("box.clock_ok")}</span>;
+  return <span class="live-chip alarm">{tr("box.clock_check", { status: props.status })}</span>;
+}
+
+function BoardRow(props: { board: BoxBoard; touched: boolean; now: number; onOpen: () => void }) {
   const b = props.board;
   const players = b.white || b.black ? `${b.white ?? "–"} – ${b.black ?? "–"}` : null;
+  const seen = ago(b.last_seen, props.now);
   return (
     <li class={`row ${props.touched ? "box-touched" : ""}`}>
       <button type="button" class="row-main live-row" id={`box-board-${b.id}`} onClick={props.onOpen}>
@@ -510,6 +688,7 @@ function BoardRow(props: { board: BoxBoard; touched: boolean; onOpen: () => void
           <span class="row-sub">
             {b.board_no !== null ? tr("box.feeds", { n: b.board_no, round: b.round ?? "?" }) : tr("live.no_pairing")}
             {players && ` · ${players}`}
+            {seen && ` · ${tr("live.last_seen", { when: seen })}`}
           </span>
           {props.touched && <span class="live-chip draft">{tr("box.touched")}</span>}
           {!b.enabled && <span class="row-sub">{tr("box.switched_off")}</span>}
@@ -520,11 +699,57 @@ function BoardRow(props: { board: BoxBoard; touched: boolean; onOpen: () => void
             {b.start_wrong && <span class="live-chip alarm">{tr("live.alarm.setup")}</span>}
             {b.missing.some((m) => !m.ack) && <span class="live-chip alarm">{tr("live.alarm.pieces_unseen")}</span>}
             {b.draft && <span class="live-chip draft">{tr("live.draft_waiting")}</span>}
+            <ClockCheckChip status={b.clock_check} />
           </span>
           {b.result && <span class="live-results">{tr("live.board_result", { result: resultLabel(b.result) })}</span>}
         </span>
       </button>
     </li>
+  );
+}
+
+function BoxMosaicCard(props: { board: BoxBoard; touched: boolean; stale: boolean; onOpen: () => void }) {
+  const b = props.board;
+  const top = b.flipped
+    ? { name: b.white, ms: b.white_ms, run: !props.stale && b.running === "white" }
+    : { name: b.black, ms: b.black_ms, run: !props.stale && b.running === "black" };
+  const bot = b.flipped
+    ? { name: b.black, ms: b.black_ms, run: !props.stale && b.running === "black" }
+    : { name: b.white, ms: b.white_ms, run: !props.stale && b.running === "white" };
+  const bad = hasBoxAlarm(b) || !b.connected || Boolean(b.clock_check && b.clock_check !== "ok");
+  const tone = bad ? "bad" : props.stale ? "warn" : stateTone(b.state);
+  return (
+    <button
+      type="button"
+      class={`live-mosaic-card tone-${tone} ${props.touched ? "box-touched" : ""}`}
+      id={`box-mosaic-${b.id}`}
+      onClick={props.onOpen}
+    >
+      <span class="live-mosaic-head">
+        <span class="live-mosaic-title">{boardTitle(b)}</span>
+        <span class={`live-state ${stateTone(b.state)}`}>{stateLabel(b.state)}</span>
+      </span>
+      <span class="live-mosaic-side">
+        <span class="live-mosaic-who">{top.name ?? "–"}</span>
+        {top.ms !== null && <span class={`live-mosaic-clk ${top.run ? "running" : ""} ${props.stale ? "frozen" : ""}`}>{formatClock(top.ms)}</span>}
+      </span>
+      <MiniBoard fen={b.fen} lastMove={b.last_move} flipped={b.flipped} size="mosaic" />
+      <span class="live-mosaic-side">
+        <span class="live-mosaic-who">{bot.name ?? "–"}</span>
+        {bot.ms !== null && <span class={`live-mosaic-clk ${bot.run ? "running" : ""} ${props.stale ? "frozen" : ""}`}>{formatClock(bot.ms)}</span>}
+      </span>
+      <span class="live-chips">
+        {!b.connected && <span class="live-chip alarm">{tr("live.health.lost")}</span>}
+        {props.touched && <span class="live-chip draft">{tr("box.touched")}</span>}
+        {b.alarm_detail && <span class="live-chip alarm">{b.alarm_detail}</span>}
+        {b.move_missing && <span class="live-chip alarm">{tr("box.move_missing")}</span>}
+        {b.pairing_flag && <span class="live-chip alarm">{tr("live.alarm.pairing_changed")}</span>}
+        {b.start_wrong && <span class="live-chip alarm">{tr("live.alarm.setup")}</span>}
+        {b.missing.some((m) => !m.ack) && <span class="live-chip alarm">{tr("live.alarm.pieces_unseen")}</span>}
+        {b.draft && <span class="live-chip draft">{tr("live.draft_waiting")}</span>}
+        <ClockCheckChip status={b.clock_check} />
+      </span>
+    </button>
   );
 }
 
@@ -764,6 +989,7 @@ function ToolsSheet(props: {
   const [first, setFirst] = useState("1");
   const [a, setA] = useState("");
   const [b, setB] = useState("");
+  const [swapQuery, setSwapQuery] = useState("");
   const [range, setRange] = useState({ tournament: String(state.tournaments[0]?.id ?? ""), from: "", to: "" });
   const [code, setCode] = useState("");
   const [ports, setPorts] = useState<BoxPorts | null>(null);
@@ -853,20 +1079,41 @@ function ToolsSheet(props: {
         {boards.length > 1 && (
           <>
             <h3>{tr("box.swap_title")}</h3>
+            <input
+              type="search"
+              class="link-search"
+              id="box-swap-search"
+              placeholder={tr("box.swap_search")}
+              aria-label={tr("box.swap_search")}
+              value={swapQuery}
+              onInput={(e) => setSwapQuery((e.target as HTMLInputElement).value)}
+            />
             <div class="form two">
               {[
                 ["box-swap-a", a, setA] as const,
                 ["box-swap-b", b, setB] as const,
-              ].map(([id, value, set]) => (
-                <select key={id} id={id} aria-label={tr("box.swap_title")} value={value} onChange={(e) => set((e.target as HTMLSelectElement).value)}>
-                  <option value="">–</option>
-                  {boards.map((x) => (
-                    <option key={x.id} value={String(x.id)}>
-                      {boardTitle(x)}
-                    </option>
-                  ))}
-                </select>
-              ))}
+              ].map(([id, value, set]) => {
+                const q = swapQuery.trim().toLowerCase();
+                const opts = q
+                  ? boards.filter(
+                      (x) =>
+                        String(x.id) === value ||
+                        [x.table, x.board_no, x.name, x.serial, x.white, x.black].some(
+                          (f) => f !== null && f !== undefined && String(f).toLowerCase().includes(q),
+                        ),
+                    )
+                  : boards;
+                return (
+                  <select key={id} id={id} aria-label={tr("box.swap_title")} value={value} onChange={(e) => set((e.target as HTMLSelectElement).value)}>
+                    <option value="">–</option>
+                    {opts.map((x) => (
+                      <option key={x.id} value={String(x.id)}>
+                        {boardTitle(x)}
+                      </option>
+                    ))}
+                  </select>
+                );
+              })}
             </div>
             <button type="button" class="btn block" id="box-swap" disabled={props.busy || !a || !b || a === b} onClick={() => act(() => client.hallAction("swap", { a: Number(a), b: Number(b) }))}>
               {tr("box.swap")}

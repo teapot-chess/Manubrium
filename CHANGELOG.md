@@ -3,10 +3,16 @@
 What changed in Manubrium, newest first. The server side of each change is in
 OpenPairings' own changelog.
 
-## [Unreleased]
+## 1.10.0 - 2026-12-21
 
-- [Fix] **iOS external displays mirror the phone screen.** Connecting a USB-C, HDMI or AirPlay monitor to an iPhone used to claim the external display with a second, non-interactive scene showing the tournament list instead of mirroring. Removing the catch-all scene configuration delegate restores native iOS screen mirroring for workshops and demos.
-- [Feature] **Live boards mosaic view.** *Live boards* adds a *Mosaic* toggle in the top bar that switches the list into a responsive grid of live boards with player names, running clocks and alarm highlights, suited to landscape tablets and mirrored external monitors.
+- [Feature] **Sector filtering across rounds, live boards, and hall boxes.** Filter by table range (`From`–`To`), board or player search, clickable Alnasl box chips, and an *Alarms only* toggle. Active alarms can be pinned to the top of the list and Mosaic grid. Sector ranges persist per tournament or box in `localStorage` and scope alarm haptics to the arbiter's assigned boards.
+- [Feature] **Mosaic controls and fullscreen mode for Live boards and Hall box.** *Live boards* and the *Hall box* screen share a *Mosaic* toggle with column density presets (`Auto`, `4`, `6`, `8`), optional auto-cycling pagination (`Off`, `10s`, `20s`, paused when a board sheet is open or the app is hidden), and a fullscreen mode that hides navigation chrome for mirrored external monitors.
+- [Feature] **Board alarm deep-links, snooze, and cooldown.** Tapping a `board_alarm` push notification that includes a board number opens *Live boards* directly on that board's sheet. Alarm haptics enforce a 5-minute per-(board, alarm) cooldown and support a persistent 5-minute per-board snooze from the board sheet.
+- [Feature] **Offline round cache and stale-data protection.** The last loaded round per tournament is cached in `localStorage` so switching tabs while offline preserves the pairings and lets arbiters keep queuing results. *Live boards* and *Hall box* show a non-dismissible stale-data banner with a manual refresh action when polling falls behind or fails, freeze clocks on stale feeds, and display lost/stale/mismatch indicators on Mosaic cards.
+- [Feature] **Hall box sensor view and clock diagnostics.** *BoxBoard* adds a *Game* / *Sensors* toggle when Alnasl provides `raw_fen` and `diff_squares`, highlighting squares where the physical sensors differ from the tracked game. *BoxScreen* and *BoxBoard* surface `clock_check` status and `last_seen`, search filters on board-link and swap pickers, and open the last used saved box automatically on startup when more than one box is saved.
+- [Feature] **Live boards PGN share, move clocks, and retryable commands.** *Live boards* sheets render per-move clock timestamps (`move_clocks`), add a *Share PGN* button, add search to the pairing link picker, and offer a *Retry* button on failed board commands.
+- [Fix] **Resilient polling, timeouts, wake lock, and background timers.** Cloud API calls enforce a 12-second timeout (`CLOUD_TIMEOUT_MS`); polling uses exponential backoff with ±25% jitter capped at 60 seconds and resets on online/foreground recovery; browser screen wake lock re-acquires on tab visibility return; background refresh timers pause while the app or document is hidden.
+- [Fix] **iOS external displays mirror the phone screen.** Connecting a USB-C, HDMI or AirPlay monitor to an iPhone used to claim the external display with a second, non-interactive scene showing the tournament list instead of mirroring. Removing the catch-all scene configuration delegate restores native iOS screen mirroring.
 
 ## 1.9.0 - 2026-12-05
 

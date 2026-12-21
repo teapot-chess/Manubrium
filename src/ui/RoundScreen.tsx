@@ -26,6 +26,11 @@ import { layoutOf, matchView } from "../matches";
 import { ColourDot, LineupsBar, LineupSheet, MatchList } from "./Matches";
 import { MatchSheet } from "./MatchSheet";
 import { HoldButton } from "./HoldButton";
+import { ago } from "../liveBoards";
+import { watchForeground, type Foreground } from "../poll";
+import { loadCachedRound, saveCachedRound } from "../roundCache";
+import { filterRoundBoards, loadSector, saveSector, sectorScopeTournament, type SectorFilter } from "../sector";
+import { SectorBar } from "./SectorBar";
 
 const MAIN_RESULTS = ["1-0", "1/2-1/2", "0-1"];
 const publishLabels = (): string[] => [0, 1, 2, 3].map((n) => tr(`round.publish.${n}` as "round.publish.0"));
@@ -41,7 +46,7 @@ export const incidentKinds = (): [string, string][] => [
   ["other", tr("incident.kind.other")],
 ];
 
-export function RoundScreen(props: { ctx: Ctx; t: Tournament; reloadTournament: () => Promise<void> }) {
+export function RoundScreen(props: { ctx: Ctx; t: Tournament; reloadTournament: () => Promise<void>; foreground?: Foreground }) {
   const { ctx, t } = props;
   // The last paired round bounds the arrows; the round the server calls
   // current is where the screen opens. They differ in a round robin, where
@@ -73,6 +78,7 @@ export function RoundScreen(props: { ctx: Ctx; t: Tournament; reloadTournament: 
   // Never the boards of another round under this round's header, not even
   // for the frame before the effect below clears them.
   const round = loaded && loaded.number === number ? loaded : null;
+  const [cachedAt, setCachedAt] = useState<number | null>(null);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -96,6 +102,23 @@ export function RoundScreen(props: { ctx: Ctx; t: Tournament; reloadTournament: 
   const deskRole = t.can.includes("pair");
 
   const base = ctx.server.base;
+  const sectorScope = sectorScopeTournament(base, t.id);
+  const [sector, setSector] = useState<SectorFilter>(() => loadSector(sectorScope));
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    setSector(loadSector(sectorScope));
+  }, [sectorScope]);
+  const rangeFilter: SectorFilter = { fromTable: sector.fromTable, toTable: sector.toTable };
+  const updateRange = (next: SectorFilter) => {
+    const merged: SectorFilter = { ...sector, fromTable: next.fromTable, toTable: next.toTable };
+    setSector(merged);
+    saveSector(sectorScope, merged);
+  };
+  const clearRange = () => {
+    const merged: SectorFilter = { ...sector, fromTable: undefined, toTable: undefined };
+    setSector(merged);
+    saveSector(sectorScope, merged);
+  };
 
   // Only the newest request may land: on a slow link round 2's answer can
   // arrive after the arbiter moved on to round 3, and must not be drawn
@@ -115,22 +138,37 @@ export function RoundScreen(props: { ctx: Ctx; t: Tournament; reloadTournament: 
     try {
       const answer = await ctx.api.round(t.id, number);
       if (mine !== requests.current) return;
-      if (answer.number === number) ctx.outbox.settle(caughtUp);
+      if (answer.number === number) {
+        ctx.outbox.settle(caughtUp);
+        saveCachedRound(base, t.id, answer);
+      }
       setRound(answer);
+      setCachedAt(null);
       setOffline(false);
       setError(null);
     } catch (e) {
       if (mine !== requests.current) return;
-      if (e instanceof OfflineError) setOffline(true);
-      else setError(describeError(e));
+      if (e instanceof OfflineError) {
+        setOffline(true);
+        setRound((prev) => {
+          if (prev && prev.number === number) return prev;
+          const cached = loadCachedRound(base, t.id, number);
+          if (cached) {
+            setCachedAt(cached.cachedAt);
+            return cached.round;
+          }
+          return prev;
+        });
+      } else setError(describeError(e));
     }
-  }, [ctx.api, t.id, number]);
+  }, [ctx.api, base, t.id, number]);
 
   // A new round number starts empty: the boards of the one before are not
   // this round's, and a sheet open on one of them is not either.
   useEffect(() => {
     requests.current++;
     setRound(null);
+    setCachedAt(null);
     setBoard(null);
     setEditing(null);
     setHistory(null);
@@ -152,7 +190,8 @@ export function RoundScreen(props: { ctx: Ctx; t: Tournament; reloadTournament: 
       return null;
     });
     if (outcome) {
-      setOffline(outcome.offline);
+      if (outcome.offline) setOffline(true);
+      else if (outcome.saved > 0 || outcome.refused > 0 || outcome.pending > 0) setOffline(false);
       if (outcome.saved > 0 || outcome.refused > 0) await load();
       if (pendingTimer.current) clearTimeout(pendingTimer.current);
       pendingTimer.current = null;
@@ -174,24 +213,46 @@ export function RoundScreen(props: { ctx: Ctx; t: Tournament; reloadTournament: 
   }, [load]);
 
   useEffect(() => {
-    const undo = onResume(() => {
+    const refresh = () => {
       reloadTournament.current();
       pendingAsks.current = 0;
       flush();
       load();
-    });
+    };
+    const undo = onResume(refresh);
     // Other phones and the desk enter results too, and the desk pairs and
-    // unpairs rounds; look again now and then.
-    const timer = setInterval(() => {
-      reloadTournament.current();
-      if (ctx.outbox.count(base, t.id) > 0) flush();
-      else load();
-    }, 20_000);
+    // unpairs rounds; look again now and then while the app is in front.
+    const fg = props.foreground ?? watchForeground;
+    let active = typeof document === "undefined" || document.visibilityState !== "hidden";
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const start = () => {
+      if (timer) clearInterval(timer);
+      if (active) {
+        timer = setInterval(() => {
+          reloadTournament.current();
+          if (ctx.outbox.count(base, t.id) > 0) flush();
+          else load();
+        }, 20_000);
+      }
+    };
+    start();
+    const undoFg = fg((isActive) => {
+      if (isActive === active) return;
+      active = isActive;
+      if (active) {
+        refresh();
+        start();
+      } else if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    });
     return () => {
       undo();
-      clearInterval(timer);
+      undoFg();
+      if (timer) clearInterval(timer);
     };
-  }, [flush, load]);
+  }, [flush, load, props.foreground]);
 
   useEffect(() => {
     if (!scanned || !round || round.number !== scanned.round) return;
@@ -397,6 +458,8 @@ export function RoundScreen(props: { ctx: Ctx; t: Tournament; reloadTournament: 
     setInfo(message);
     if (answer.number === number) {
       requests.current++;
+      saveCachedRound(base, t.id, answer);
+      setCachedAt(null);
       setRound(answer);
     }
   }
@@ -405,6 +468,8 @@ export function RoundScreen(props: { ctx: Ctx; t: Tournament; reloadTournament: 
   function matchChanged(answer: Round) {
     if (answer.number !== number) return;
     requests.current++;
+    saveCachedRound(base, t.id, answer);
+    setCachedAt(null);
     setRound(answer);
   }
 
@@ -436,7 +501,14 @@ export function RoundScreen(props: { ctx: Ctx; t: Tournament; reloadTournament: 
       </li>
     );
   };
-  const flat = (boards: Board[]) => (filtering ? boards.filter(stillOpen) : boards);
+  const hasSector = rangeFilter.fromTable !== undefined || rangeFilter.toTable !== undefined || query.trim() !== "";
+  const matchesSector = (b: Board) => filterRoundBoards([b], rangeFilter, query).length > 0;
+  const flat = (boards: Board[]) => {
+    const out = hasSector ? filterRoundBoards(boards, rangeFilter, query) : boards;
+    return filtering ? out.filter(stillOpen) : out;
+  };
+  const shownBoardsCount = round ? flat(round.boards).length : 0;
+  const hiddenBoard = filtering || hasSector ? (b: Board) => (filtering && !stillOpen(b)) || (hasSector && !matchesSector(b)) : undefined;
 
   return (
     <div class="round">
@@ -465,6 +537,7 @@ export function RoundScreen(props: { ctx: Ctx; t: Tournament; reloadTournament: 
       {offline && (
         <Notice kind="info">
           {tr("round.offline", { now: unsent ? tr("round.offline_now", { n: unsent }) : "" })}
+          {cachedAt !== null && ` ${tr("round.cached_offline", { when: ago(new Date(cachedAt).toISOString()) ?? tr("live.ago.now") })}`}
         </Notice>
       )}
       {error && (
@@ -513,24 +586,37 @@ export function RoundScreen(props: { ctx: Ctx; t: Tournament; reloadTournament: 
       )}
 
       {round && round.boards.length > 0 && (
-        <div class="view-tools">
-          {(openCount > 0 || openOnly) && (
-            <button type="button" class={`chip ${openOnly ? "active" : ""}`} id="filter-open" aria-pressed={openOnly} onClick={() => setOpenOnly(!openOnly)}>
-              {tr("round.still_playing", { n: openCount })}
-            </button>
-          )}
-          {native && t.can.includes("results") && !t.read_only && (
-            <button type="button" class="chip" id="scan-slip" onClick={() => void scan()}>
-              {tr("scan.button")}
-            </button>
-          )}
-          <ShareButton id="share-round" title={tr("round.share_title", { name: t.name, n: round.number })} text={() => pairingsText(t, round)} />
-        </div>
+        <>
+          <div class="view-tools">
+            {(openCount > 0 || openOnly) && (
+              <button type="button" class={`chip ${openOnly ? "active" : ""}`} id="filter-open" aria-pressed={openOnly} onClick={() => setOpenOnly(!openOnly)}>
+                {tr("round.still_playing", { n: openCount })}
+              </button>
+            )}
+            {native && t.can.includes("results") && !t.read_only && (
+              <button type="button" class="chip" id="scan-slip" onClick={() => void scan()}>
+                {tr("scan.button")}
+              </button>
+            )}
+            <ShareButton id="share-round" title={tr("round.share_title", { name: t.name, n: round.number })} text={() => pairingsText(t, round)} />
+          </div>
+          <SectorBar
+            idPrefix="round"
+            filter={rangeFilter}
+            onChange={updateRange}
+            onClear={clearRange}
+            query={query}
+            onQuery={setQuery}
+            shownCount={shownBoardsCount}
+            totalCount={round.boards.length}
+          />
+        </>
       )}
 
       {!round && !error && <Loading />}
       {round && round.boards.length === 0 && <Empty>{tr("round.no_boards")}</Empty>}
-      {round && filtering && openCount === 0 && round.boards.length > 0 && <Empty>{tr("round.none_open")}</Empty>}
+      {round && filtering && !hasSector && openCount === 0 && round.boards.length > 0 && <Empty>{tr("round.none_open")}</Empty>}
+      {round && hasSector && shownBoardsCount === 0 && round.boards.length > 0 && <Empty>{tr("sector.none_match")}</Empty>}
       {round && view && (
         <>
           <LineupsBar ctx={ctx} t={t} round={round} view={view} canConfirm={canConfirm} onDone={lineupsChanged} />
@@ -541,7 +627,7 @@ export function RoundScreen(props: { ctx: Ctx; t: Tournament; reloadTournament: 
             waitingFor={waitingFor}
             savedFor={savedFor}
             disabled={boardDisabled}
-            hidden={filtering ? (b) => !stillOpen(b) : undefined}
+            hidden={hiddenBoard}
             canConfirm={canConfirm}
             onBoard={openBoard}
             onLineup={(card, side) => setLineupOf({ match: card.match.id, side })}

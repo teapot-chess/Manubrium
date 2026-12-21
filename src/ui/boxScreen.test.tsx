@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BOX_KEY, type BoxBoard, type BoxState } from "../box";
 import type { Tournament } from "../api";
-import { resetBack } from "../back";
+import { goBack, resetBack } from "../back";
 import { saveLanguage } from "../i18n";
 import type { Foreground } from "../poll";
 import type { Ctx } from "./App";
@@ -97,6 +97,7 @@ const signedIn = (...boxes: ReturnType<typeof saved>[]) => vault.set(BOX_KEY, JS
 const open = () => render(<BoxScreen onClose={() => undefined} foreground={still} />);
 
 beforeEach(async () => {
+  localStorage.clear();
   vault.clear();
   fastHolds();
   await saveLanguage({ get: async () => null, set: async () => undefined }, "en");
@@ -272,5 +273,117 @@ describe("the hall", () => {
     fireEvent.click(await el("#box-board-3"));
     await hold(await el("#box-result-1_0"));
     await waitFor(() => expect(box.sent).toContainEqual(["POST /boards/3/result", { game_no: 1, result: "1-0" }]));
+  });
+
+  it("opens known.last automatically on startup when multiple boxes are saved", async () => {
+    const second = saved("http://192.168.1.30:4040", "Annex", "tok2");
+    vault.set(BOX_KEY, JSON.stringify({ boxes: [saved(), second], last: BASE }));
+    fakeBox();
+    open();
+    await el("#box-board-3");
+    expect(document.querySelector("#box-list")).toBeNull();
+  });
+
+  it("filters boards with SectorBar, toggles Mosaic view, surfaces clock_check & last_seen, searches link/swap pickers, and toggles Sensors/Game raw_fen", async () => {
+    const rawFen = "rnbqkbnr/pppppppp/8/8/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 1";
+    const b1 = board({
+      id: 3,
+      table: 1,
+      name: "Window",
+      clock_check: "reversed",
+      last_seen: new Date().toISOString(),
+      raw_fen: rawFen,
+      diff_squares: ["d2", "d4"],
+      white: "Alice",
+      black: "Bob",
+    });
+    const b2 = board({
+      id: 4,
+      table: 20,
+      name: "Door",
+      clock_check: "ok",
+      alarms: ["illegal_move"],
+      alarm_detail: "Illegal move",
+      white: "Carol",
+      black: "Dave",
+    });
+    signedIn();
+    fakeBox(
+      {
+        "GET /boards/3": () => [
+          200,
+          { ...b1, plies: [{ san: "e4", flags: [] }], start_fen: null, games: [] },
+        ],
+      },
+      () =>
+        hall({
+          boards: [b1, b2],
+          tournaments: [
+            {
+              id: 17,
+              name: "Open",
+              linked: true,
+              round: 2,
+              remote_round: 2,
+              no_clock: false,
+              pairings: [
+                { board: 4, label: "4", white: "Alice", black: "Bob", result: null, board_id: 3 },
+                { board: 5, label: "5", white: "Carol", black: "Dave", result: null, board_id: 4 },
+              ],
+              changes: [],
+              checks: [],
+            },
+          ],
+        }),
+    );
+
+    open();
+    const row1 = await el("#box-board-3");
+    expect(row1.textContent).toContain("clock: reversed");
+    expect(row1.textContent).toContain("seen just now");
+    expect((await el("#box-board-4")).textContent).toContain("clock ok");
+
+    // Alarms pinned first: board 4 before board 3.
+    const order = [...document.querySelectorAll("#box-boards > li > button")].map((x) => x.id);
+    expect(order[0]).toBe("box-board-4");
+
+    // SectorBar table range filter.
+    fireEvent.input(await el("#box-from"), { target: { value: "10" } });
+    await waitFor(() => expect(document.querySelector("#box-board-3")).toBeNull());
+    expect(document.querySelector("#box-board-4")).not.toBeNull();
+    fireEvent.click(await el("#box-clear"));
+    await el("#box-board-3");
+
+    // Mosaic view toggle & column controls.
+    fireEvent.click(await el("#box-mosaic-toggle"));
+    await el("#box-mosaic-3");
+    fireEvent.click(await el("#box-cols-4"));
+    expect(document.querySelector("#box-mosaic")!.className).toContain("cols-4");
+
+    // Open board 3 sheet: verify Sensors (raw) / Game (certain) toggle & diff highlights.
+    fireEvent.click(await el("#box-mosaic-3"));
+    await el("#box-sensor-toggle");
+    expect((await el("#box-view-sensors")).textContent).toContain("2");
+    fireEvent.click(await el("#box-view-sensors"));
+    const diffMsg = await el("#box-sensors-diff");
+    expect(diffMsg.textContent).toContain("2 squares differ");
+    const diffs = [...document.querySelectorAll("#box-sheet .mini-board .sq.diff")].map((s) => s.getAttribute("data-square")).sort();
+    expect(diffs).toEqual(["d2", "d4"]);
+
+    // LinkPanel search filters pairings.
+    fireEvent.click(await el("#box-link"));
+    await el("#box-link-4");
+    fireEvent.input(await el("#box-link-search"), { target: { value: "Dave" } });
+    await waitFor(() => expect(document.querySelector("#box-link-4")).toBeNull());
+    expect(document.querySelector("#box-link-5")).not.toBeNull();
+    goBack();
+
+    // Close board sheet and check ToolsSheet swap search.
+    goBack();
+    fireEvent.click(await el("#box-tools"));
+    fireEvent.input(await el("#box-swap-search"), { target: { value: "Door" } });
+    const opts = [...document.querySelectorAll("#box-swap-a option")].map((o) => o.textContent);
+    expect(opts).toContain("Table 20 · Door");
+    expect(opts).not.toContain("Table 1 · Window");
   });
 });
