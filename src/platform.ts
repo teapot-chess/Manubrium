@@ -6,7 +6,9 @@ import { Device } from "@capacitor/device";
 import { App } from "@capacitor/app";
 import { SecureStorage } from "@aparajita/capacitor-secure-storage";
 import type { KeyValue } from "./queue";
-import { secureKeyValue, type PlainBackend, type SecureBackend } from "./secure";
+import { REVOKE_KEY } from "./revoke";
+import { mergeLists, secureKeyValue, type PlainBackend, type SecureBackend } from "./secure";
+import { SERVERS_KEY } from "./servers";
 import { webShare, type ShareOutcome } from "./share";
 
 export const native = Capacitor.isNativePlatform();
@@ -57,6 +59,10 @@ export const secureStorage: KeyValue = secureKeyValue({
   secure: native ? vault : null,
   plain: preferences,
   warn: (message, error) => console.warn(message, error),
+  merge: {
+    [SERVERS_KEY]: mergeLists((server) => server.base),
+    [REVOKE_KEY]: mergeLists((revoke) => `${revoke.base} ${revoke.token}`),
+  },
 });
 
 /**

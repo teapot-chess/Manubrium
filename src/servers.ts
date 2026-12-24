@@ -16,14 +16,14 @@ export interface SavedServer {
   addedAt: string;
 }
 
-const KEY = "manubrium.servers.v1";
+export const SERVERS_KEY = "manubrium.servers.v1";
 const CURRENT = "manubrium.current.v1";
 
 export class ServerList {
   constructor(private readonly store: KeyValue) {}
 
   async all(): Promise<SavedServer[]> {
-    const raw = await this.store.get(KEY);
+    const raw = await this.store.get(SERVERS_KEY);
     try {
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed : [];
@@ -35,13 +35,13 @@ export class ServerList {
   /** Adds a server, or replaces the one at the same address (a reconnect). */
   async put(server: SavedServer): Promise<void> {
     const rest = (await this.all()).filter((s) => s.base !== server.base);
-    await this.store.set(KEY, JSON.stringify([...rest, server]));
+    await this.store.set(SERVERS_KEY, JSON.stringify([...rest, server]));
     await this.setCurrent(server.base);
   }
 
   async remove(base: string): Promise<void> {
     const rest = (await this.all()).filter((s) => s.base !== base);
-    await this.store.set(KEY, JSON.stringify(rest));
+    await this.store.set(SERVERS_KEY, JSON.stringify(rest));
     if ((await this.current()) === base) await this.setCurrent(rest[0]?.base ?? "");
   }
 

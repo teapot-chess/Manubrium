@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { secureKeyValue, type PlainBackend, type SecureBackend } from "./secure";
+import { mergeLists, secureKeyValue, type PlainBackend, type SecureBackend } from "./secure";
+import { ServerList, SERVERS_KEY, type SavedServer } from "./servers";
 
 function plainStore(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));
@@ -121,5 +122,114 @@ describe("secureKeyValue", () => {
     await kv.set("servers", "[x]");
     expect(plain.data.get("servers")).toBe("[x]");
     expect(await kv.get("servers")).toBe("[x]");
+  });
+});
+
+// The vault fails for one run of the app and works again in the next. Both
+// stores live on; the key-value on top of them is new every time.
+describe("after a session without the vault", () => {
+  const server = (base: string, token = `key-${base}`) => ({ base, token }) as SavedServer;
+  const merge = { [SERVERS_KEY]: mergeLists((s) => s.base) };
+
+  /** One run of the app, with the vault failing on reads, on writes, or not at all. */
+  function phone() {
+    const plain = plainStore();
+    const failing: Partial<Record<"get" | "set", boolean>> = {};
+    const secure = vault({}, failing);
+    const run = (fails: "get" | "set" | null = null) => {
+      failing.get = fails === "get";
+      failing.set = fails === "set";
+      return new ServerList(secureKeyValue({ secure, plain, merge }));
+    };
+    return { plain, secure, run };
+  }
+
+  const bases = async (list: ServerList) => (await list.all()).map((s) => s.base);
+
+  it("keeps the servers of before and the one connected without the vault, and leaves no key in preferences", async () => {
+    const { plain, secure, run } = phone();
+    await run().put(server("A"));
+    await run().put(server("B"));
+
+    const blind = run("get");
+    expect(await bases(blind)).toEqual([]);
+    await blind.put(server("C"));
+    expect(await bases(blind)).toEqual(["C"]);
+
+    const next = run();
+    expect(await bases(next)).toEqual(["A", "B", "C"]);
+    expect(await next.current()).toBe("C");
+    expect(plain.data.size).toBe(0);
+    expect(secure.data.get(SERVERS_KEY)).toContain("key-C");
+  });
+
+  it("takes the newer key of a server connected again", async () => {
+    const { run } = phone();
+    await run().put(server("A", "old"));
+    await run("get").put(server("A", "new"));
+    expect((await run().all()).map((s) => s.token)).toEqual(["new"]);
+  });
+
+  it("does not bring back a server removed when only writing failed", async () => {
+    const { plain, run } = phone();
+    await run().put(server("A"));
+    await run().put(server("B"));
+
+    const list = run("set");
+    expect(await bases(list)).toEqual(["A", "B"]);
+    await list.remove("A");
+    expect(await bases(list)).toEqual(["B"]);
+
+    expect(await bases(run())).toEqual(["B"]);
+    // The other key of the list goes back on its own first read.
+    expect(plain.data.has(SERVERS_KEY)).toBe(false);
+  });
+
+  it("goes on with what the vault had said when another key makes it fail", async () => {
+    const { run } = phone();
+    await run().put(server("A"));
+
+    const list = run("set");
+    expect(await bases(list)).toEqual(["A"]);
+    await list.setCurrent("A");
+    await list.put(server("B"));
+    expect(await bases(run())).toEqual(["A", "B"]);
+  });
+
+  it("holds out over more than one such session", async () => {
+    const { run } = phone();
+    await run().put(server("A"));
+    await run("get").put(server("B"));
+    await run("get").put(server("C"));
+    expect(await bases(run())).toEqual(["A", "B", "C"]);
+  });
+
+  it("tries again next time when moving it back fails", async () => {
+    const { plain, run } = phone();
+    await run().put(server("A"));
+    await run("get").put(server("B"));
+
+    const half = run("set");
+    expect(await bases(half)).toEqual(["A", "B"]);
+    await half.remove("A");
+    expect(await bases(run())).toEqual(["B"]);
+    expect(plain.data.has(SERVERS_KEY)).toBe(false);
+  });
+
+  it("lets two reads at once see the same", async () => {
+    const { run } = phone();
+    await run().put(server("A"));
+    await run("get").put(server("B"));
+    const list = run();
+    expect(await Promise.all([bases(list), bases(list)])).toEqual([["A", "B"], ["A", "B"]]);
+  });
+
+  it("does not put an older value over one written since", async () => {
+    const plain = plainStore();
+    const secure = vault();
+    await secureKeyValue({ secure: vault({}, { set: true }), plain }).set("code", "1111");
+    await secureKeyValue({ secure, plain }).set("code", "2222");
+    expect(await secureKeyValue({ secure, plain }).get("code")).toBe("2222");
+    expect(plain.data.size).toBe(0);
   });
 });
