@@ -15,6 +15,7 @@ import { t as tr, type Key } from "../i18n";
 import { ago, finishLabel, formatClock, plyName, runName, stateLabel, stateTone } from "../liveBoards";
 import { gamePgn } from "../pgn";
 import { shareText } from "../platform";
+import { boardInQuestion, boardTitle, calledLine, capital } from "./boardName";
 import type { Act } from "./BoxScreen";
 import { describeError, Empty, Loading, Notice, resultLabel, Sheet } from "./common";
 import { HoldButton } from "./HoldButton";
@@ -157,7 +158,8 @@ export function BoxBoardSheet(props: {
   const confirm = (key: string, action: string, body?: Record<string, unknown>, vars?: Record<string, string | number>, about?: "board") =>
     setAsk({ key, action, body, vars, about });
 
-  const title = b.table !== null ? tr("live.table_n", { n: b.table, name: b.name }) : b.name;
+  const title = boardTitle(b);
+  const called = calledLine(b);
   const rawFen = detail?.raw_fen ?? b.raw_fen ?? null;
   const diffSquares = detail?.diff_squares ?? b.diff_squares ?? [];
   const showSensors = viewMode === "sensors" && rawFen !== null;
@@ -173,6 +175,11 @@ export function BoxBoardSheet(props: {
           {linked ? tr("box.feeds", { n: b.board_no!, round: b.round ?? "?" }) : tr("live.no_pairing")}
           <span class={`live-state ${stateTone(b.state)}`}>{stateLabel(b.state)}</span>
         </p>
+        {called && (
+          <p class="fine" id="box-called">
+            {called}
+          </p>
+        )}
         <p class="fine">
           {b.connected ? tr("live.health.connected") : tr("live.health.lost")}
           {seen && ` · ${tr("live.last_seen", { when: seen })}`}
@@ -427,17 +434,17 @@ export function BoxBoardSheet(props: {
             <h3>{tr("live.board_actions")}</h3>
             <div class="live-actions">
               {tool("box-link", linked ? "live.relink" : "live.link", () => setPanel("link"))}
-              {linked && tool("box-unlink", "live.unlink", () => confirm("unlink", "unlink", {}, { name: b.name }, "board"), true)}
+              {linked && tool("box-unlink", "live.unlink", () => confirm("unlink", "unlink", {}, { name: boardInQuestion(b) }, "board"), true)}
               {tool("box-table", "box.table_number", () => setPanel("table"))}
               {b.table !== null && tool("box-back-to-table", "box.back_to_table", () => own("back_to_table"))}
               {tool("box-flip", "box.flip", () => own("flip"))}
               {tool("box-rename", "box.rename", () => setPanel("rename"))}
               {b.enabled
-                ? tool("box-disable", "box.disable", () => confirm("disable", "enable", { on: false }, { name: b.name }, "board"), true)
+                ? tool("box-disable", "box.disable", () => confirm("disable", "enable", { on: false }, { name: boardInQuestion(b) }, "board"), true)
                 : tool("box-enable", "box.enable", () => own("enable", { on: true }))}
-              {b.enabled && tool("box-restart", "live.restart", () => confirm("restart", "restart", {}, { name: b.name }, "board"), true)}
+              {b.enabled && tool("box-restart", "live.restart", () => confirm("restart", "restart", {}, { name: boardInQuestion(b) }, "board"), true)}
               {b.driver === "dgt_serial" && tool("box-loop", "box.read_as_loop", () => own("read_as_loop"))}
-              {tool("box-delete", "box.delete", () => confirm("delete", "delete", {}, { name: b.name }, "board"), true)}
+              {tool("box-delete", "box.delete", () => confirm("delete", "delete", {}, { name: boardInQuestion(b) }, "board"), true)}
             </div>
           </>
         )}
@@ -556,7 +563,7 @@ export function BoxBoardSheet(props: {
       )}
 
       {ask && (
-        <Sheet title={tr(`box.ask.${ask.key}.title` as Key, ask.vars)} onClose={() => setAsk(null)}>
+        <Sheet title={capital(tr(`box.ask.${ask.key}.title` as Key, ask.vars))} onClose={() => setAsk(null)}>
           <div id="box-board-confirm">
             <p>{tr(`box.ask.${ask.key}.text` as Key, ask.vars)}</p>
             <button
