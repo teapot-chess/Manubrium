@@ -294,6 +294,24 @@ const PALETTES: Record<ThemeId, { light: Palette; dark: Palette }> = {
   },
 };
 
+// The chess board's squares, light and dark, per theme and per half. Slate,
+// Paper, Board and High contrast are Alnasl's own (assets/css/app.css), so
+// the phone shows the board that hangs in the hall; Classic keeps the cream
+// and sage it always had.
+type Squares = [light: string, dark: string];
+const SQUARES: Record<ThemeId, { light: Squares; dark: Squares }> = {
+  slate: { light: ["#e8ecf2", "#94a3b8"], dark: ["#c3cad3", "#62748a"] },
+  classic: { light: ["#eee6d3", "#8ca58f"], dark: ["#d8d2c0", "#6f8a73"] },
+  tomw: { light: ["#e6edfa", "#86a0d4"], dark: ["#c5d0ea", "#5872ac"] },
+  paper: { light: ["#e8ecf2", "#94a3b8"], dark: ["#cbd2db", "#5c6d80"] },
+  board: { light: ["#eeeed2", "#7a9a5e"], dark: ["#dcdcc0", "#6a8751"] },
+  contrast: { light: ["#f2f2f2", "#7d7d7d"], dark: ["#f2f2f2", "#7d7d7d"] },
+};
+
+export function boardSquares(id: ThemeId, dark: boolean): Squares {
+  return SQUARES[id][dark ? "dark" : "light"];
+}
+
 export function isTheme(id: unknown): id is ThemeId {
   return typeof id === "string" && (THEMES as string[]).includes(id);
 }
@@ -306,6 +324,10 @@ export function palette(id: ThemeId, dark: boolean): Palette {
 export function applyTheme(id: ThemeId, dark: boolean, root: HTMLElement = document.documentElement): void {
   const p = palette(id, dark);
   for (const token of TOKENS) root.style.setProperty(`--${token}`, p[token]);
+  const [light, darkSquare] = boardSquares(id, dark);
+  root.style.setProperty("--sq-light", light);
+  root.style.setProperty("--sq-dark", darkSquare);
+  root.style.setProperty("--sq-mark", id === "contrast" ? "rgba(255, 190, 0, 0.7)" : dark ? "rgba(238, 200, 60, 0.5)" : "rgba(214, 178, 30, 0.55)");
   root.style.setProperty("color-scheme", dark ? "dark" : "light");
   root.dataset.theme = id;
   const doc = root.ownerDocument;

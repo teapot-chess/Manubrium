@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, client, type FetchLike } from "./api";
-import { completeFen, fenProblem, moveSquares, parseFen, pieceGlyph, squareIndex, squareName } from "./fen";
+import { completeFen, fenProblem, moveSquares, parseFen, squareIndex, squareName } from "./fen";
 import { saveLanguage } from "./i18n";
 import {
   ago,
@@ -61,11 +61,6 @@ describe("the FEN board", () => {
     expect(moveSquares("e7e8q")).toEqual([12, 4]);
     expect(moveSquares("Nf3")).toBeNull();
     expect(moveSquares(null)).toBeNull();
-  });
-
-  it("draws pieces as text glyphs, never as emoji", () => {
-    expect(pieceGlyph("p")).toBe("♟︎");
-    expect(pieceGlyph("K")).toBe("♚︎");
   });
 
   it("checks a typed position and says what is wrong", () => {

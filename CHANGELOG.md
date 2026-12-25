@@ -3,6 +3,10 @@
 What changed in Manubrium, newest first. The server side of each change is in
 OpenPairings' own changelog.
 
+## 1.10.1 - 2026-12-25
+
+- [Change] **The pieces are pieces.** They were letters from the phone's symbol font, so every phone had its own idea of a knight. The boards now use the same drawn set as Alnasl and OpenResults (cburnett, by Colin M.L. Burnett), sharp at any size, on squares that follow the theme and match the hall screen where Alnasl has the same one. The large board has its letters and numbers, turned along when the board is, and the small ones in the list are a third larger.
+
 ## 1.10.0 - 2026-12-25
 
 - [Feature] **The round shows the round.** Ten boards fit on a phone where one and a half did. The notices, buttons and search boxes that used to stand in front of them are now one line at the top: how many results are in, and chips for *All*, *Open* and *Check*. *Check* lists the results from a phone nobody has confirmed and the boards that disagree with the arbiter. Tap the round's name to go to another round or to share this one. A pinned note stays in full until somebody resolves it or puts it away. Ratings are on the player's card, one tap further.
