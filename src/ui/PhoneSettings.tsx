@@ -66,8 +66,6 @@ export function PhoneSettings() {
 
   return (
     <section id="phone-settings">
-      <h2>{tr("phone.title")}</h2>
-
       <h3 class="sub">{tr("phone.theme")}</h3>
       <div class="themes" role="radiogroup" aria-label={tr("phone.theme")}>
         {THEMES.map((id) => {

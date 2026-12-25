@@ -26,6 +26,7 @@ import { futureRounds, roundStatus, withdrawRounds } from "../teamEvents";
 import type { Ctx } from "./App";
 import { describeError, Empty, Loading, Notice, Sheet, TryAgain } from "./common";
 import { HoldButton } from "./HoldButton";
+import { textMatches } from "../fold";
 import { t as tr } from "../i18n";
 
 const person = (p: { name: string; title: string | null }) => (p.title ? `${p.title} ${p.name}` : p.name);
@@ -53,8 +54,7 @@ export function TeamsScreen(props: { ctx: Ctx; t: Tournament }) {
   }, [t.id, t.paired_rounds]);
 
   const shown = useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    return (teams ?? []).filter((x) => !q || [x.name, x.short_name, x.club, x.captain].some((v) => v?.toLowerCase().includes(q)));
+    return (teams ?? []).filter((x) => textMatches(filter, [x.name, x.short_name, x.club, x.captain]));
   }, [teams, filter]);
   const openTeam = open === null ? null : (teams?.find((x) => sameRow(open, x)) ?? null);
 
@@ -488,8 +488,7 @@ function ReservePicker(props: {
 
   // By uid where there is one: the roster and the player list may come from different copies of a relayed tournament.
   const onTeam = (p: Player) => props.team.roster.some((r) => sameRow(refOf(p), r));
-  const query = q.trim().toLowerCase();
-  const matches = (players ?? []).filter((p) => !onTeam(p) && p.status === "active" && (!query || p.name.toLowerCase().includes(query))).slice(0, 25);
+  const matches = (players ?? []).filter((p) => !onTeam(p) && p.status === "active" && textMatches(q, [p.name])).slice(0, 25);
 
   return (
     <div id="team-reserve">

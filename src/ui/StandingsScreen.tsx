@@ -6,6 +6,7 @@ import { PlayerSheet } from "./PlayerSheet";
 import { PrizeList } from "./PrizeList";
 import { formatNumber as format, standingsText } from "../share";
 import { t } from "../i18n";
+import { useKept, type Kept } from "./kept";
 
 /**
  * Mid-round, points already count the results entered, but tie-breaks only
@@ -19,8 +20,8 @@ export function tiebreakNote(s: Standings): string | null {
   return through === 0 ? t("standings.tb_none") : t("standings.tb_some", { through });
 }
 
-export function StandingsScreen(props: { ctx: Ctx; t: Tournament }) {
-  const [s, setS] = useState<Standings | null>(null);
+export function StandingsScreen(props: { ctx: Ctx; t: Tournament; kept?: Kept }) {
+  const [s, setS] = useKept<Standings | null>(props.kept, "standings.loaded", () => null);
   const [error, setError] = useState<string | null>(null);
   const [player, setPlayer] = useState<Ref | null>(null);
   const [loads, setLoads] = useState(0);
@@ -52,7 +53,7 @@ export function StandingsScreen(props: { ctx: Ctx; t: Tournament }) {
       )}
       {s && s.rows.length > 0 && (
         <div class="table-wrap">
-          <table id="standings">
+          <table id="standings" class="fixed-names">
             <thead>
               <tr>
                 <th scope="col">#</th>

@@ -206,7 +206,7 @@ describe("a team round on the round screen", () => {
     expect(text("#match-score-32")).toBe("0 – 0");
     expect(document.querySelector("#match-notes-32")).toBeNull();
     // The round's own count of what is missing is the flat list's, unchanged.
-    expect(screen.getByText(/2 to go/)).toBeTruthy();
+    expect(text("#round-in")).toContain("2 of 4 in");
   });
 
   it("teams layout: the first-named team on the left on every board, a colour mark on every player, the score read left to right", async () => {
@@ -404,7 +404,7 @@ describe("only the boards still playing", () => {
     show(fakeApi(teamRound(bs)));
 
     const chip = await el("#filter-open");
-    expect(chip.textContent).toBe("Still playing (1)");
+    expect(chip.textContent).toBe("Open 1");
     expect(document.querySelector("#board-1")).not.toBeNull();
 
     fireEvent.click(chip);

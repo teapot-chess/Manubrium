@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { OfflineError, type Tournament, type TournamentLine } from "../api";
 import type { LiveBoardTarget } from "../push";
 import { watchForeground, type Foreground } from "../poll";
@@ -15,11 +16,42 @@ import { RelayBanner, RelayCommands } from "./RelayCommands";
 import { LiveBoardsScreen } from "./LiveBoards";
 import { writableWhenRelayed } from "../relay";
 import { hallRoutes } from "../hall";
+import { restoreScroll } from "../scroll";
+import type { Kept } from "./kept";
 
 /** A relayed tournament is read again this often while open: the banner's "last heard" stays true, the pass fresh. */
 const RELAY_REFRESH_MS = 2 * 60_000;
 
-type Tab = "round" | "teams" | "standings" | "players" | "more";
+type Tab = "round" | "boards" | "teams" | "standings" | "players" | "more";
+
+/** The tab bar's drawings, in the stroke of the app's other icons. */
+const ICONS: Record<Tab, ComponentChildren> = {
+  round: <path d="M5 6h14M5 12h14M5 18h9" />,
+  boards: (
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="2" />
+      <path d="M4 12h16M12 4v16" />
+    </>
+  ),
+  teams: <path d="M5 4h14v7c0 5-4 8-7 9-3-1-7-4-7-9z" />,
+  standings: <path d="M5 20v-7h4v7M10 20V5h4v15M15 20V10h4v10" />,
+  players: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M3 20c0-4 2.7-6 6-6s6 2 6 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2 .8 3 2.7 3 5.5" />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.2" />
+      <circle cx="12" cy="12" r="1.2" />
+      <circle cx="19" cy="12" r="1.2" />
+    </>
+  ),
+};
+
+/** Tournaments a hall box has reported to, for as long as the app runs: their Boards tab is there from the start. */
+const withBoards = new Set<string>();
 
 export function TournamentView(props: {
   ctx: Ctx;
@@ -34,7 +66,22 @@ export function TournamentView(props: {
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("round");
   // Opened from what the cloud last said, because the cloud cannot be reached now.
-  const [kept, setKept] = useState(false);
+  const [asLastSeen, setAsLastSeen] = useState(false);
+  // What the tabs remember, and how far down each of them was.
+  const kept = useRef<Kept>(new Map()).current;
+  const scrolled = useRef<Partial<Record<Tab, number>>>({}).current;
+  function go(next: Tab) {
+    if (next === tab) {
+      // The tab already open: to the top, as everywhere else on a phone.
+      if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    scrolled[tab] = window.scrollY;
+    setTab(next);
+  }
+  useLayoutEffect(() => restoreScroll(scrolled[tab] ?? 0), [tab]);
+  const boardsKey = `${ctx.server.base}#${line.id}`;
+  const [hasBoards, setHasBoards] = useState(() => withBoards.has(boardsKey));
   const [deepLinkBoard, setDeepLinkBoard] = useState<LiveBoardTarget | null>(props.initialLiveBoard ?? null);
 
   useEffect(() => {
@@ -53,7 +100,7 @@ export function TournamentView(props: {
       const fresh = await ctx.api.tournament(line.id);
       if (mine !== asked.current) return;
       setT(writableWhenRelayed(fresh));
-      setKept(false);
+      setAsLastSeen(false);
       setError(null);
     } catch (e) {
       if (mine !== asked.current) return;
@@ -63,7 +110,7 @@ export function TournamentView(props: {
       const snapshot = e instanceof OfflineError ? (hallRoutes.snapshot(ctx.server.base, line.id) as Tournament | null) : null;
       if (snapshot && !t) {
         setT(writableWhenRelayed(snapshot));
-        setKept(true);
+        setAsLastSeen(true);
         return;
       }
       // Offline with a record already open is the round screen's business
@@ -75,6 +122,27 @@ export function TournamentView(props: {
   useEffect(() => {
     load();
   }, [line.id]);
+
+  // Live boards get a tab where a box has ever reported some. Everywhere
+  // else the way to connect one is under More.
+  const mayEnter = t?.can.includes("results") ?? false;
+  useEffect(() => {
+    if (!mayEnter || hasBoards) return;
+    let gone = false;
+    Promise.resolve()
+      .then(() => ctx.api.liveBoards(line.id))
+      .then(
+        (l) => {
+          if (gone || (l.boxes.length === 0 && l.tables.length === 0)) return;
+          withBoards.add(boardsKey);
+          setHasBoards(true);
+        },
+        () => undefined,
+      );
+    return () => {
+      gone = true;
+    };
+  }, [mayEnter, hasBoards, line.id]);
 
   const relayed = !!t?.relay;
   useEffect(() => {
@@ -107,16 +175,15 @@ export function TournamentView(props: {
   const can = (c: string) => t?.can.includes(c as never) ?? false;
   const tabs: { id: Tab; label: string; show: boolean }[] = [
     { id: "round", label: tr("tabs.round"), show: true },
+    { id: "boards", label: tr("tabs.boards"), show: mayEnter && hasBoards },
     { id: "teams", label: tr("tabs.teams"), show: t?.team ?? false },
     { id: "standings", label: tr("tabs.standings"), show: can("standings") },
     { id: "players", label: tr("tabs.players"), show: can("players") },
     { id: "more", label: tr("tabs.more"), show: true },
   ];
 
-  return (
-    <div class="screen with-tabs">
-      <TopBar title={t?.name ?? line.name} subtitle={ctx.server.label} onBack={props.onBack} backLabel={tr("tournaments.title")} />
-      <main class="content">
+  const above = (
+    <>
         {error && !t && <Notice kind="error">{error}</Notice>}
         {error && t && (
           <Notice kind="error" onClose={() => setError(null)}>
@@ -132,7 +199,7 @@ export function TournamentView(props: {
             }}
           />
         )}
-        {t && kept && (
+        {t && asLastSeen && (
           <Notice kind="info">
             <span id="tournament-kept">{tr("tournament.offline_snapshot")}</span>
           </Notice>
@@ -147,13 +214,28 @@ export function TournamentView(props: {
             {tr("tournament.read_only_tail")}
           </Notice>
         )}
-        {!t && !error && <Loading />}
-        {t && tab === "round" && <RoundScreen ctx={ctx} t={t} reloadTournament={load} />}
-        {t && tab === "teams" && <TeamsScreen ctx={ctx} t={t} />}
-        {t && tab === "standings" && (t.team ? <TeamStandingsScreen ctx={ctx} t={t} /> : <StandingsScreen ctx={ctx} t={t} />)}
-        {t && tab === "players" && <PlayersScreen ctx={ctx} t={t} />}
-        {t && tab === "more" && <MoreScreen ctx={ctx} t={t} reloadTournament={load} />}
-      </main>
+    </>
+  );
+
+  return (
+    <div class="screen with-tabs">
+      {t && tab === "round" ? (
+        <RoundScreen ctx={ctx} t={t} reloadTournament={load} foreground={props.foreground} onBack={props.onBack} above={above} kept={kept} />
+      ) : t && tab === "boards" ? (
+        <LiveBoardsScreen ctx={ctx} t={t} foreground={props.foreground} onClose={props.onBack} kept={kept} tab />
+      ) : (
+        <>
+          <TopBar title={t?.name ?? line.name} subtitle={ctx.server.label} onBack={props.onBack} backLabel={tr("tournaments.title")} />
+          <main class="content">
+            {above}
+            {!t && !error && <Loading />}
+            {t && tab === "teams" && <TeamsScreen ctx={ctx} t={t} />}
+            {t && tab === "standings" && (t.team ? <TeamStandingsScreen ctx={ctx} t={t} /> : <StandingsScreen ctx={ctx} t={t} kept={kept} />)}
+            {t && tab === "players" && <PlayersScreen ctx={ctx} t={t} kept={kept} />}
+            {t && tab === "more" && <MoreScreen ctx={ctx} t={t} reloadTournament={load} kept={kept} boardsTab={hasBoards} />}
+          </main>
+        </>
+      )}
       <nav class="tabs" aria-label={tr("tournament.nav_aria")}>
         {tabs
           .filter((x) => x.show)
@@ -164,9 +246,12 @@ export function TournamentView(props: {
               id={`tab-${x.id}`}
               class={tab === x.id ? "active" : ""}
               aria-current={tab === x.id ? "page" : undefined}
-              onClick={() => setTab(x.id)}
+              onClick={() => go(x.id)}
             >
-              {x.label}
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                {ICONS[x.id]}
+              </svg>
+              <span>{x.label}</span>
             </button>
           ))}
       </nav>

@@ -7,6 +7,9 @@
   background: var(--bg); animation: fade 140ms ease-out;
 }
 
+/* As a tab it is part of the page; full screen puts it over the page again. */
+.live-screen.in-tab:not(.is-kiosk) { position: static; z-index: auto; overflow: visible; flex: 1; animation: none; }
+
 .live-boxes { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 .live-box {
   display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
@@ -44,7 +47,8 @@
 .sector-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .sector-count { font-size: 12.5px; color: var(--text-soft); margin-left: auto; font-variant-numeric: tabular-nums; }
 
-.live-row { flex-direction: row; align-items: flex-start; gap: 12px; }
+/* Two classes: .row-main lays its children out in a column, and is loaded last. */
+.row-main.live-row { flex-direction: row; align-items: flex-start; gap: 12px; }
 .live-row-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
 .live-health { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-soft); }
 .live-health.lost { color: var(--danger); }

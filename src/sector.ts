@@ -5,6 +5,8 @@
 
 import type { Board, LiveTable } from "./api";
 import type { BoxBoard } from "./box";
+import { textMatches as matchesQuery } from "./fold";
+import { forgetPrefix } from "./roundCache";
 
 export interface SectorFilter {
   fromTable?: number;
@@ -79,6 +81,11 @@ export function clearSector(scope: string): void {
   }
 }
 
+/** Every table range kept for a server's tournaments: gone with the server. */
+export function forgetSectors(serverBase: string): void {
+  forgetPrefix(`${PREFIX}t:${serverBase}#`);
+}
+
 export function isSectorActive(filter: SectorFilter): boolean {
   return filter.fromTable !== undefined || filter.toTable !== undefined || Boolean(filter.box) || Boolean(filter.alarmsOnly);
 }
@@ -139,12 +146,6 @@ export function sortAlarmsFirst<T>(items: T[], hasAlarm: (item: T) => boolean): 
     else normal.push(item);
   }
   return [...alarming, ...normal];
-}
-
-function matchesQuery(query: string, fields: (string | number | null | undefined)[]): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return fields.some((f) => f !== null && f !== undefined && String(f).toLowerCase().includes(q));
 }
 
 export function filterLiveTables(tables: LiveTable[], filter: SectorFilter, query = ""): LiveTable[] {

@@ -3,8 +3,17 @@
 What changed in Manubrium, newest first. The server side of each change is in
 OpenPairings' own changelog.
 
-## 1.10.0 - 2026-12-21
+## 1.10.0 - 2026-12-25
 
+- [Feature] **The round shows the round.** Ten boards fit on a phone where one and a half did. The notices, buttons and search boxes that used to stand in front of them are now one line at the top: how many results are in, and chips for *All*, *Open* and *Check*. *Check* lists the results from a phone nobody has confirmed and the boards that disagree with the arbiter. Tap the round's name to go to another round or to share this one. A pinned note stays in full until somebody resolves it or puts it away. Ratings are on the player's card, one tap further.
+- [Feature] **And then the next board.** After a result, a bar says which board just went in and offers the next one without a result. A switch on the result sheet opens it by itself, for the arbiter with a stack of slips. It is off to begin with, since games have never agreed to finish in board order. Entering a result still means holding its button.
+- [Feature] **Live boards have a tab of their own,** in tournaments where a box has reported. It was under *More*, which was four screens long and has been folded.
+- [Feature] **A tablet uses its width.** The list stays on the left, the open board on the right.
+- [Change] **The standings keep the names in view** when the tie-breaks are scrolled past. A column of numbers is more useful when it belongs to somebody.
+- [Fix] **Searching for Lefevre finds Lefèvre,** in any order and without the comma, on every list with a search box.
+- [Fix] **Leaving a tab no longer loses your place.** The round, the filter, the search and the scroll position are there when you come back.
+- [Fix] **Removing a server removes its rounds too.** The names in the last rounds seen stayed on the phone after the server was gone. The privacy policy said no rounds were kept at all, which had stopped being true; it now says what is kept, and for how long.
+- [Fix] **Long names no longer push the score off the screen,** and the small board in a *Live boards* row stands beside its text again instead of on top of it.
 - [Feature] **Sector filtering across rounds, live boards, and hall boxes.** Filter by table range (`From`–`To`), board or player search, clickable Alnasl box chips, and an *Alarms only* toggle. Active alarms can be pinned to the top of the list and Mosaic grid. Sector ranges persist per tournament or box in `localStorage` and scope alarm haptics to the arbiter's assigned boards.
 - [Feature] **Mosaic controls and fullscreen mode for Live boards and Hall box.** *Live boards* and the *Hall box* screen share a *Mosaic* toggle with column density presets (`Auto`, `4`, `6`, `8`), optional auto-cycling pagination (`Off`, `10s`, `20s`, paused when a board sheet is open or the app is hidden), and a fullscreen mode that hides navigation chrome for mirrored external monitors.
 - [Feature] **Board alarm deep-links, snooze, and cooldown.** Tapping a `board_alarm` push notification that includes a board number opens *Live boards* directly on that board's sheet. Alarm haptics enforce a 5-minute per-(board, alarm) cooldown and support a persistent 5-minute per-board snooze from the board sheet.

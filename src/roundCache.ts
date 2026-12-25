@@ -74,3 +74,23 @@ export function saveCachedRound(base: string, tournamentId: number, round: Round
     // Private browsing or quota exhausted: continue without cache.
   }
 }
+
+/** Removes everything in localStorage whose key starts with `prefix`. */
+export function forgetPrefix(prefix: string): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(prefix)) keys.push(key);
+    }
+    for (const key of keys) localStorage.removeItem(key);
+  } catch {
+    // Storage that cannot be read holds nothing to forget.
+  }
+}
+
+/** Every round kept for a server: names and results go with the server they came from. */
+export function forgetRounds(base: string): void {
+  forgetPrefix(`${PREFIX}${base}#`);
+}

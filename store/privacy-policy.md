@@ -1,6 +1,6 @@
 # Manubrium privacy policy
 
-*Effective 2026-12-05. Applies to the Manubrium app for iOS and Android.*
+*Effective 2026-12-25. Applies to the Manubrium app for iOS and Android.*
 
 Manubrium is a phone app for running a chess tournament that is managed
 on an [OpenPairings](https://pairings.cloud) server. The app is a client:
@@ -43,9 +43,23 @@ refuses plain HTTP to any public address.
   not in the Keychain or Keystore.
 - **The phone's push token**, once you have switched notifications on,
   and your choices about notifications and the lock screen (see below).
+- **The last rounds you opened**, sixteen at most, as the server sent
+  them: the pairings with the players' names, titles, ratings, scores and
+  results, and who has a bye. They are there so that a round stays on the
+  screen when the connection is gone. A newer round pushes out the oldest,
+  and removing the server deletes all of that server's. They are kept in
+  the app's own storage, not in the Keychain or Keystore.
+- **For a tournament that is run from a laptop in the hall**, where that
+  laptop answers, a pass for it that lasts at most twelve hours, and the
+  tournament's own details, in the Keychain or Keystore, until the pass has
+  run out or the server is removed.
+- **How you set the app up**: the theme, the language, the app lock (its
+  code in the Keychain or Keystore), which tables you chose to see, when
+  the clocks of a round started, which boards you silenced and the other
+  switches under *More, This phone*. None of these names a player.
 
-The app keeps no cache of rounds or standings: it asks the server each
-time. The app opts out of Android's cloud backup and device transfer, so
+Standings, player lists, incidents and the electronic boards are not
+kept: the app asks the server each time. The app opts out of Android's cloud backup and device transfer, so
 none of this is copied to Google. Deleting the app deletes what it stored
 on the phone, except that an iPhone can keep Keychain items after an app
 is deleted: remove servers and forget hall boxes first to be sure; what you sent to a server stays on that server, under its

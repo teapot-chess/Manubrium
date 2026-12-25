@@ -10,19 +10,21 @@ import { DEBOUNCE_MS, hitDetails, MIN_QUERY, searchQuery, sourceOf } from "../se
 import type { Ctx } from "./App";
 import { describeError, Empty, Loading, Notice, Sheet, TryAgain } from "./common";
 import { t as tr } from "../i18n";
+import { textMatches } from "../fold";
+import { useKept, type Kept } from "./kept";
 
 const statusName = (status: string): string =>
   status === "withdrawn" ? tr("pl.status.withdrawn") : status === "expelled" ? tr("pl.status.expelled") : status;
 
-export function PlayersScreen(props: { ctx: Ctx; t: Tournament }) {
+export function PlayersScreen(props: { ctx: Ctx; t: Tournament; kept?: Kept }) {
   const { ctx, t } = props;
   const [players, setPlayers] = useState<Player[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Player | "new" | null>(null);
   const [adding, setAdding] = useState(false);
-  const [filter, setFilter] = useState("");
-  const [checkIn, setCheckIn] = useState(false);
-  const [onlyMissing, setOnlyMissing] = useState(false);
+  const [filter, setFilter] = useKept(props.kept, "players.filter", () => "");
+  const [checkIn, setCheckIn] = useKept(props.kept, "players.checkin", () => false);
+  const [onlyMissing, setOnlyMissing] = useKept(props.kept, "players.missing", () => false);
   const [busy, setBusy] = useState<number | null>(null);
 
   async function load() {
@@ -58,9 +60,9 @@ export function PlayersScreen(props: { ctx: Ctx; t: Tournament }) {
 
   const playing = (players ?? []).filter((p) => p.status === "active");
   const here = playing.filter((p) => p.present).length;
-  const needle = filter.trim().toLowerCase();
+  const needle = filter.trim();
   const shown = (players ?? []).filter(
-    (p) => p.name.toLowerCase().includes(needle) && !(checkIn && onlyMissing && (p.present || p.status !== "active")),
+    (p) => textMatches(needle, [p.name]) && !(checkIn && onlyMissing && (p.present || p.status !== "active")),
   );
 
   return (

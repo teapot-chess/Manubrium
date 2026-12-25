@@ -28,6 +28,15 @@ export function boardReportLabel(report: BoardReport | null | undefined): string
   }
 }
 
+/** The same word in the width of a result box: "move 43" where the line says "playing · 43 moves". */
+export function boardReportShort(report: BoardReport | null | undefined): string | null {
+  if (!report) return null;
+  if (report.result) return boardReportLabel(report);
+  if (report.status === "finished") return t("alnasl.short_finished");
+  if (report.status !== "live" && report.status !== "waiting") return null;
+  return report.moves_count ? t("alnasl.short_move", { n: report.moves_count }) : t("alnasl.short_waiting");
+}
+
 function playing(n: number): string {
   return n === 1 ? t("alnasl.playing_one") : t("alnasl.playing_other", { n });
 }

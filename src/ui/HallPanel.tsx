@@ -79,7 +79,6 @@ export function HallPanel(props: { ctx: Ctx; t: Tournament }) {
 
   return (
     <section id="hall-section">
-      <h2>{tr("hall.title")}</h2>
       {error && (
         <Notice kind="error" onClose={() => setError(null)}>
           {error}

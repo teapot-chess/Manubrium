@@ -177,7 +177,7 @@ describe("who else is here", () => {
   it("stays out of the way when nobody else is here", async () => {
     const api = fakeApi([board(1)]);
     show(api);
-    await el("#team-strip");
+    await el("#notes-open");
     expect(document.querySelector("#team-faces")).toBeNull();
     expect(document.querySelector("#team-entering")).toBeNull();
   });
@@ -186,7 +186,8 @@ describe("who else is here", () => {
     const api = fakeApi([board(1)], { team: vi.fn(async () => Promise.reject(new ApiError(404, "not_found", "No such route."))) });
     show(api);
     await el("#board-1");
-    expect(document.querySelector("#team-strip")).toBeNull();
+    expect(document.querySelector("#notes-open")).toBeNull();
+    expect(document.querySelector("#team-faces")).toBeNull();
   });
 });
 

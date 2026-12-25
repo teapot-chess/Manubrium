@@ -63,6 +63,8 @@ vi.mock("../api", async (original) => ({
 }));
 
 import { App } from "./App";
+import { loadCachedRound, saveCachedRound } from "../roundCache";
+import { loadSector, saveSector, sectorScopeTournament } from "../sector";
 
 const saved = {
   base: "https://pairings.example",
@@ -160,6 +162,22 @@ describe("signing a server out", () => {
     fireEvent.click(await screen.findByLabelText("Remove pairings.example"));
     fireEvent.click(await screen.findByText("Sign out and remove"));
   }
+
+  it("takes the rounds and the table range of that server along, and nobody else's", async () => {
+    localStorage.clear();
+    const other = { ...saved, base: "https://pairings.example.org", label: "other" };
+    h.secure.data.set("manubrium.servers.v1", JSON.stringify([saved, other]));
+    h.signOut.mockResolvedValue(undefined);
+    for (const base of [saved.base, other.base]) {
+      saveCachedRound(base, 7, { number: 1, boards: [] } as never);
+      saveSector(sectorScopeTournament(base, 7), { fromTable: 3 });
+    }
+    await removeFirst();
+    await waitFor(() => expect(loadCachedRound(saved.base, 7, 1)).toBeNull());
+    expect(loadSector(sectorScopeTournament(saved.base, 7))).toEqual({});
+    expect(loadCachedRound(other.base, 7, 1)).not.toBeNull();
+    expect(loadSector(sectorScopeTournament(other.base, 7))).toEqual({ fromTable: 3 });
+  });
 
   it("says so when the server was never told", async () => {
     h.signOut.mockRejectedValue(new OfflineError());

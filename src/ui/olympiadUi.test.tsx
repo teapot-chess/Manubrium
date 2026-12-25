@@ -6,7 +6,7 @@
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OfflineError, type Board, type Client, type LiveBoards, type Round, type Tournament } from "../api";
-import { resetBack } from "../back";
+import { goBack, resetBack } from "../back";
 import { saveLanguage } from "../i18n";
 import type { Foreground } from "../poll";
 import { Outbox } from "../queue";
@@ -150,6 +150,7 @@ describe("RoundScreen offline cache, sector filter, and hidden-tab pause", () =>
     expect(document.body.textContent).toContain("Showing saved round");
 
     // Sector table range filter keeps only board 15.
+    fireEvent.click(await el("#round-find"));
     fireEvent.input(await el("#round-from"), { target: { value: "10" } });
     await waitFor(() => expect(document.querySelector("#board-101")).toBeNull());
     expect(document.querySelector("#board-102")).not.toBeNull();
@@ -282,5 +283,69 @@ describe("TournamentView board_alarm push deep-link", () => {
 
     await el("#live-sheet");
     expect(document.querySelector("#live-sheet")!.textContent).toContain("White 14");
+  });
+});
+
+describe("the tabs", () => {
+  // Whether a tournament has boards is remembered while the app runs, so each test has its own.
+  let id = 70;
+  const line = () => ({ id: ++id, name: "Olympiad Hall", role: "owner" as const, status: "running" as const, start_date: null, end_date: null, city: null, rounds_count: 11, paired_rounds: 1 });
+  const box = { link_id: 4, name: "Hall A", version: "0.35.0", last_seen_at: null, online: true, tables_at: null };
+  const open = (boxes: unknown[]) => {
+    const api = {
+      tournament: vi.fn(async () => tObj),
+      round: vi.fn(async () => round1),
+      liveBoards: vi.fn(async () => ({ poll_seconds: 5, round: 1, boxes, tables: [], commands: [] })),
+      players: vi.fn(async () => []),
+      incidents: vi.fn(async () => []),
+      boardLinks: vi.fn(async () => []),
+      hall: vi.fn(async () => ({ apps: [], devices: [], round: 1, countdown: null })),
+      sync: vi.fn(async () => []),
+      pushStatus: vi.fn(async () => ({ available: false, platforms: { apns: false, fcm: false }, events: [], registration: null })),
+      team: vi.fn(async () => ({ others: [], heartbeat_seconds: 60 })),
+      notes: vi.fn(async () => []),
+    } as unknown as Client;
+    const ctx: Ctx = {
+      server,
+      api,
+      outbox: new Outbox({ get: async () => null, set: async () => undefined }),
+      commands: new CommandBook({ get: async () => null, set: async () => undefined }),
+      bump: () => undefined,
+    };
+    render(<TournamentView ctx={ctx} line={line()} onBack={() => undefined} foreground={makeForeground().f} />);
+    return api;
+  };
+
+  it("has no Boards tab without a hall box, and the way in stays under More", async () => {
+    const api = open([]);
+    await waitFor(() => expect(api.liveBoards).toHaveBeenCalled());
+    await el("#board-101");
+    expect(document.querySelector("#tab-boards")).toBeNull();
+    fireEvent.click(await el("#tab-more"));
+    await el("#open-live-boards");
+  });
+
+  it("has one once a box reports, with the back button still leaving the tournament", async () => {
+    open([box]);
+    fireEvent.click(await el("#tab-boards"));
+    await el("#live-boards.in-tab");
+    // A tab is not a screen on top of one: nothing to go back through.
+    expect(goBack()).toBe(false);
+    fireEvent.click(await el("#tab-more"));
+    await el("#fold-boards");
+    expect(document.querySelector("#open-live-boards")).toBeNull();
+  });
+
+  it("remembers the filter and the search of a tab that was left", async () => {
+    open([]);
+    fireEvent.click(await el("#round-find"));
+    fireEvent.input(await el("#round-search"), { target: { value: "alpha" } });
+    await waitFor(() => expect(document.querySelector("#board-102")).toBeNull());
+    fireEvent.click(await el("#tab-players"));
+    await el(".players");
+    fireEvent.click(await el("#tab-round"));
+    expect(((await el("#round-search")) as HTMLInputElement).value).toBe("alpha");
+    expect(document.querySelector("#board-101")).not.toBeNull();
+    expect(document.querySelector("#board-102")).toBeNull();
   });
 });

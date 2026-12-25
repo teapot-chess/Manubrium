@@ -22,6 +22,7 @@ import type { BoxBoard } from "./box";
 import { saveLanguage } from "./i18n";
 import { liveGamePgn } from "./pgn";
 import { tapTarget } from "./push";
+import { textMatches } from "./fold";
 import { loadCachedRound, roundCacheKey, saveCachedRound } from "./roundCache";
 import {
   clearSector,
@@ -198,6 +199,17 @@ describe("sector filtering and persistence", () => {
     const rBoards = [roundBoard(1, "Alpha", "Beta"), roundBoard(15, "Gamma", "Delta"), roundBoard(30, "Epsilon", "Zeta")];
     expect(filterRoundBoards(rBoards, { fromTable: 10, toTable: 20 }).map((b) => b.id)).toEqual([15]);
     expect(filterRoundBoards(rBoards, {}, "zeta").map((b) => b.id)).toEqual([30]);
+  });
+
+  it("finds a name typed without its accents, its comma or its order", () => {
+    const name = ["Lefèvre, Mathis"];
+    for (const q of ["lefevre", "LEFÈVRE", "mathis lefevre", "lefèvre mat", " "]) expect(textMatches(q, name), q).toBe(true);
+    expect(textMatches("lefevre arthur", name)).toBe(false);
+    // Letters that are no plain letter with a mark on it, and an accent sent as two characters.
+    expect(textMatches("soren", ["Sørensen"])).toBe(true);
+    expect(textMatches("lukasz", ["Łukasz"])).toBe(true);
+    expect(textMatches("lefevre", ["Lefe\u0300vre"])).toBe(true);
+    expect(textMatches("12", [12, null, undefined])).toBe(true);
   });
 });
 

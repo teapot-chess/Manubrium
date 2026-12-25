@@ -158,6 +158,24 @@ export function Sheet(props: { title: string; onClose: () => void; sticky?: bool
   );
 }
 
+/** A sheet's content beside the list instead of over it, where there is room (src/wide.ts). The list stays usable. */
+export function Pane(props: { title: string; onClose: () => void; children: ComponentChildren }) {
+  const close = useRef(props.onClose);
+  close.current = props.onClose;
+  useEffect(() => pushBack(() => close.current()), []);
+  return (
+    <section class="pane" aria-label={props.title}>
+      <header class="pane-head">
+        <h2 aria-live="polite">{props.title}</h2>
+        <button type="button" class="notice-close" id="pane-close" onClick={props.onClose} aria-label={t("common.dismiss")}>
+          ×
+        </button>
+      </header>
+      {props.children}
+    </section>
+  );
+}
+
 export function Empty(props: { children: ComponentChildren }) {
   return <p class="empty">{props.children}</p>;
 }

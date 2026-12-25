@@ -86,7 +86,7 @@ function TeamTable(props: { s: TeamStandings }) {
   return (
     <>
       <div class="table-wrap">
-        <table id="team-table">
+        <table id="team-table" class="fixed-names">
           <thead>
             <tr>
               <th scope="col">#</th>
@@ -156,7 +156,7 @@ function PlayerTable(props: { s: TeamStandings; onPlayer: (player: Ref) => void 
   if (s.players.length === 0) return <Empty>{tr("tstand.no_players")}</Empty>;
   return (
     <div class="table-wrap">
-      <table id="team-players">
+      <table id="team-players" class="fixed-names">
         <thead>
           <tr>
             <th scope="col">#</th>

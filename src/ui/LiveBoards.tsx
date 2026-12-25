@@ -36,6 +36,7 @@ import {
   stateTone,
   type Health,
 } from "../liveBoards";
+import { textMatches } from "../fold";
 import { liveGamePgn } from "../pgn";
 import { shareText } from "../platform";
 import { fanoutForeground, poll, watchForeground, type Foreground } from "../poll";
@@ -56,6 +57,7 @@ import { describeError, Empty, Loading, Notice, resultLabel, Sheet, TopBar, TryA
 import { HoldButton } from "./HoldButton";
 import { MosaicControls, useKioskMode, useMosaicPaging, type CycleSeconds, type MosaicCols } from "./MosaicControls";
 import { SectorBar } from "./SectorBar";
+import { useKept, type Kept } from "./kept";
 import "./liveBoards.css";
 
 const keyOf = (x: { link_id: number | null; board: number | null }) => `${x.link_id}:${x.board}`;
@@ -70,19 +72,22 @@ export function LiveBoardsScreen(props: {
   onClose: () => void;
   foreground?: Foreground;
   focusBoard?: LiveBoardTarget | null;
+  /** One of the tournament's tabs rather than a screen over it: the way back is the tournament's own. */
+  tab?: boolean;
+  kept?: Kept;
 }) {
-  const { ctx, t } = props;
+  const { ctx, t, kept } = props;
   const scope = sectorScopeTournament(ctx.server.base, t.id);
-  const [data, setData] = useState<LiveBoards | null>(null);
-  const [fetchedAt, setFetchedAt] = useState<number | null>(null);
+  const [data, setData] = useKept<LiveBoards | null>(kept, "live.data", () => null);
+  const [fetchedAt, setFetchedAt] = useKept<number | null>(kept, "live.at", () => null);
   const [pollMs, setPollMs] = useState(5000);
   const [error, setError] = useState<string | null>(null);
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const [mosaic, setMosaic] = useState(false);
-  const [cols, setCols] = useState<MosaicCols>("auto");
+  const [mosaic, setMosaic] = useKept(kept, "live.mosaic", () => false);
+  const [cols, setCols] = useKept<MosaicCols>(kept, "live.cols", () => "auto");
   const [cycle, setCycle] = useState<CycleSeconds>(0);
   const [filter, setFilter] = useState<SectorFilter>(() => loadSector(scope));
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKept(kept, "live.query", () => "");
   const [pinAlarms, setPinAlarms] = useState(true);
   const kiosk = useKioskMode();
   /** Commands this phone sent, as last heard of, by id: kept when they fall off the recent list. */
@@ -110,7 +115,7 @@ export function LiveBoardsScreen(props: {
     clearSector(scope);
   };
 
-  useEffect(() => pushBack(() => close.current(), "screen"), []);
+  useEffect(() => (props.tab ? undefined : pushBack(() => close.current(), "screen")), [props.tab]);
   useKeepAwake();
 
   // Only buzz for alarms inside the arbiter's sector (table range + box).
@@ -222,7 +227,7 @@ export function LiveBoardsScreen(props: {
   const gridClass = cols === "auto" ? "live-mosaic-grid" : `live-mosaic-grid cols-${cols}`;
 
   return (
-    <div class={`live-screen ${mosaic ? "is-mosaic" : ""} ${kiosk.kiosk ? "is-kiosk" : ""}`} id="live-boards">
+    <div class={`live-screen ${props.tab ? "in-tab" : ""} ${mosaic ? "is-mosaic" : ""} ${kiosk.kiosk ? "is-kiosk" : ""}`} id="live-boards">
       <TopBar
         title={tr("live.screen_title")}
         subtitle={t.name}
@@ -921,12 +926,7 @@ function LinkPanel(props: { ctx: Ctx; t: Tournament; round: number | null; onClo
     );
   }, [n]);
 
-  const q = query.trim().toLowerCase();
-  const shown = boards
-    ? q
-      ? boards.filter((b) => [b.label, b.board, b.white?.name, b.black?.name].some((v) => v !== null && v !== undefined && String(v).toLowerCase().includes(q)))
-      : boards
-    : null;
+  const shown = boards ? boards.filter((b) => textMatches(query, [b.label, b.board, b.white?.name, b.black?.name])) : null;
 
   return (
     <Sheet title={n ? tr("live.link_title", { round: n }) : tr("live.link")} onClose={props.onClose}>
