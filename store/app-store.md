@@ -88,10 +88,10 @@ The screen stays on while you look at boards. A board that raises an alarm buzze
 **Wat is er nieuw** (1.9.0, NL):
 Het scherm blijft aan zolang je naar de borden kijkt. Een bord dat alarm slaat laat de telefoon trillen (uit te zetten onder Meer), en met de app dicht kan een melding het zeggen (OpenPairings 0.165.0 of nieuwer). Deel de partij van een bord op het zaalkastje als PGN.
 
-**What's new** (1.10.1, 1.10.0 included):
+**What's new** (1.10.2, 1.10.0 and 1.10.1 included):
 The round shows ten boards at a glance, with filters for what is still open and what needs a check. After a result, the next open board is one tap away. Live boards have their own tab and properly drawn pieces. Filter by table range, and search without accents. Standings keep the names in view, and a tab remembers where you were. Rounds you opened stay readable without a connection. A connected monitor mirrors the iPhone again.
 
-**Wat is er nieuw** (1.10.1, met 1.10.0 erbij, NL):
+**Wat is er nieuw** (1.10.2, met 1.10.0 en 1.10.1 erbij, NL):
 De ronde toont tien borden in een oogopslag, met filters voor wat nog open is en wat nagekeken moet worden. Na een uitslag is het volgende open bord één tik ver. Live borden hebben een eigen tab en echt getekende stukken. Filter op tafelnummers en zoek zonder accenten. De stand houdt de namen in beeld, en een tab onthoudt waar je was. Rondes die je opende blijven leesbaar zonder verbinding. Een aangesloten scherm spiegelt de iPhone weer.
 
 **Support URL:** https://pairings.cloud/help

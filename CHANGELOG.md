@@ -3,7 +3,7 @@
 What changed in Manubrium, newest first. The server side of each change is in
 OpenPairings' own changelog.
 
-## Unreleased
+## 1.10.2 - 2026-12-25
 
 - [Fix] **One number per board.** A board Alnasl had named by itself read "Table 1 · Board 3": the third board the hall ever added, put at table 1 after somebody took another one away. It now reads "Table 1". What Alnasl calls it is on the board's own sheet, and a name somebody gave a board stays where it was. The questions follow: not "Remove Board 3?" on a sheet that said table 1, but "Remove the board at table 1?".
 
