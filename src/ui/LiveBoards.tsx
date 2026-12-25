@@ -7,11 +7,11 @@
 // Polled every `poll_seconds` while this screen (or a board's sheet on it)
 // is open and the app is in the foreground; leaving the screen stops it.
 
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { BoardCommand, BoardCommandRequest, Board, LiveBoards, LiveBox, LiveGame, LiveTable, Tournament } from "../api";
 import { ApiError } from "../api";
 import { pushBack } from "../back";
-import { completeFen, fenProblem, isWhite, moveSquares, parseFen, pieceGlyph, squareName, type FenProblem } from "../fen";
+import { completeFen, fenProblem, moveSquares, parseFen, squareName, type FenProblem } from "../fen";
 import { t as tr, type Key } from "../i18n";
 import { alarmKeys, BUZZ_ALARMS, clearSnooze, snoozeBoard, snoozedUntil, useAlarmBuzz } from "../alarmBuzz";
 import { useKeepAwake } from "../awake";
@@ -58,6 +58,7 @@ import { HoldButton } from "./HoldButton";
 import { MosaicControls, useKioskMode, useMosaicPaging, type CycleSeconds, type MosaicCols } from "./MosaicControls";
 import { SectorBar } from "./SectorBar";
 import { useKept, type Kept } from "./kept";
+import { ensurePieces, pieceRef, pieceSide } from "./pieces";
 import "./liveBoards.css";
 
 const keyOf = (x: { link_id: number | null; board: number | null }) => `${x.link_id}:${x.board}`;
@@ -507,6 +508,7 @@ interface MiniBoardProps {
 // app-wide.)
 export function MiniBoard(props: MiniBoardProps) {
   const diffKey = props.diffSquares?.join(",") ?? "";
+  useLayoutEffect(ensurePieces, []);
   return useMemo(() => drawBoard(props), [props.fen, props.lastMove, props.flipped, props.size, diffKey]);
 }
 
@@ -523,20 +525,35 @@ function drawBoard(props: MiniBoardProps) {
   const marked = moveSquares(props.lastMove);
   const diffSet = props.diffSquares?.length ? new Set(props.diffSquares) : null;
   const order = props.flipped ? [...squares.keys()].reverse() : [...squares.keys()];
+  const at = (n: number) => ({ x: n % 8, y: Math.floor(n / 8) });
+  const isDark = (n: number) => (Math.floor(n / 8) + (n % 8)) % 2 === 1;
   return (
     <span class={`mini-board ${size}`} role="img" aria-label={props.fen ?? ""} data-flipped={props.flipped ? "true" : "false"}>
-      {order.map((i) => {
-        const piece = squares[i];
-        const name = squareName(i);
-        const dark = (Math.floor(i / 8) + (i % 8)) % 2 === 1;
-        const last = marked && (marked[0] === i || marked[1] === i);
-        const diff = diffSet?.has(name) ?? false;
-        return (
-          <span key={i} class={["sq", dark ? "dark" : "light", last ? "last" : "", diff ? "diff" : ""].filter(Boolean).join(" ")} data-square={name}>
-            {piece && <span class={`pc ${isWhite(piece) ? "w" : "b"}`}>{pieceGlyph(piece)}</span>}
-          </span>
-        );
-      })}
+      <svg viewBox="0 0 8 8" aria-hidden="true">
+        {order.map((i, n) => {
+          const last = marked && (marked[0] === i || marked[1] === i);
+          const diff = diffSet?.has(squareName(i));
+          const cls = ["sq", isDark(n) ? "dark" : "light", last ? "last" : "", diff ? "diff" : ""].filter(Boolean).join(" ");
+          return <rect key={i} class={cls} data-square={squareName(i)} {...at(n)} width="1" height="1" />;
+        })}
+        {order.map((i, n) => marked && (marked[0] === i || marked[1] === i) && <rect key={`m${i}`} class="moved" {...at(n)} width="1" height="1" />)}
+        {size === "large" &&
+          Array.from({ length: 8 }, (_, k) => (
+            <g key={`c${k}`}>
+              <text class={`coord ${isDark(56 + k) ? "on-dark" : "on-light"}`} x={k + 0.04} y="7.96">
+                {squareName(order[56 + k])[0]}
+              </text>
+              <text class={`coord ${isDark(k * 8 + 7) ? "on-dark" : "on-light"}`} x="7.96" y={k + 0.2} text-anchor="end">
+                {squareName(order[k * 8 + 7])[1]}
+              </text>
+            </g>
+          ))}
+        {order.map((i, n) => {
+          const piece = squares[i];
+          return piece && <use key={`p${i}`} class={`pc ${pieceSide(piece)}`} data-on={squareName(i)} href={pieceRef(piece)} {...at(n)} width="1" height="1" />;
+        })}
+        {diffSet && order.map((i, n) => diffSet.has(squareName(i)) && <rect key={`d${i}`} class="differs" x={at(n).x + 0.05} y={at(n).y + 0.05} width="0.9" height="0.9" />)}
+      </svg>
     </span>
   );
 }

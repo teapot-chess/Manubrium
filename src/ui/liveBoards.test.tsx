@@ -13,8 +13,9 @@ import { saveLanguage } from "../i18n";
 import type { Foreground } from "../poll";
 import { Outbox } from "../queue";
 import type { SavedServer } from "../servers";
+import { boardSquares, THEMES } from "../themes";
 import type { Ctx } from "./App";
-import { commandsFor, LiveBoardsScreen } from "./LiveBoards";
+import { commandsFor, LiveBoardsScreen, MiniBoard } from "./LiveBoards";
 import { MoreScreen } from "./MoreScreen";
 import { fastHolds, hold, slowHolds } from "./holdTestkit";
 
@@ -313,7 +314,10 @@ describe("a board's sheet", () => {
     expect(board.querySelectorAll(".sq")).toHaveLength(64);
     expect(board.querySelector(".sq")!.getAttribute("data-square")).toBe("a8");
     expect([...board.querySelectorAll(".sq.last")].map((s) => s.getAttribute("data-square")).sort()).toEqual(["e2", "e4"]);
-    expect(board.querySelector('[data-square="e4"] .pc.w')).not.toBeNull();
+    const pawn = board.querySelector('.pc[data-on="e4"]')!;
+    expect(pawn.getAttribute("href")).toBe("#pc-wP");
+    expect([pawn.getAttribute("x"), pawn.getAttribute("y")]).toEqual(["4", "4"]);
+    expect(board.querySelectorAll(".moved")).toHaveLength(2);
     await waitFor(() => expect(document.querySelector("#live-moves")!.textContent).toContain("Nf3"));
     expect(api.liveGame).toHaveBeenCalledWith(7, "g1");
     expect(document.querySelector("#live-clock-black")!.className).toContain("running");
@@ -324,6 +328,12 @@ describe("a board's sheet", () => {
     await sheet(api);
     const board = document.querySelector("#live-sheet .mini-board.large")!;
     expect(board.querySelector(".sq")!.getAttribute("data-square")).toBe("h1");
+    // The e4 pawn stands where the turned board has e4, and the letters turn with it.
+    const pawn = board.querySelector('.pc[data-on="e4"]')!;
+    expect([pawn.getAttribute("x"), pawn.getAttribute("y")]).toEqual(["3", "3"]);
+    const coords = [...board.querySelectorAll(".coord")].map((c) => c.textContent);
+    expect(coords.filter((c) => /[a-h]/.test(c!)).join("")).toBe("hgfedcba");
+    expect(coords.filter((c) => /[1-8]/.test(c!)).join("")).toBe("12345678");
   });
 
   it("fetches the moves again when the board has more", async () => {
@@ -508,14 +518,40 @@ describe("commandsFor", () => {
 });
 
 
-describe("the board's squares", () => {
-  it("are eighths both ways, so a rank with no pieces is as tall as one with them", async () => {
+describe("the pieces", () => {
+  it("are drawings in the page, one of each, for every piece a board can hold", async () => {
+    render(<MiniBoard fen="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" lastMove={null} flipped={false} />);
+    render(<MiniBoard fen="8/8/8/8/8/8/8/K6k w - - 0 1" lastMove={null} flipped={false} size="small" />);
+    expect(document.querySelectorAll("#piece-sprite")).toHaveLength(1);
+    const refs = new Set([...document.querySelectorAll(".mini-board .pc")].map((p) => p.getAttribute("href")!));
+    expect(refs.size).toBe(12);
+    for (const ref of refs) expect(document.querySelector(ref)?.tagName.toLowerCase(), ref).toBe("symbol");
+    // A thumbnail has no room for letters.
+    expect(document.querySelectorAll(".mini-board.small .coord")).toHaveLength(0);
+  });
+
+  it("have a light and a dark square in every theme, and tell which is which", () => {
+    const luma = (hex: string) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16)).reduce((sum, c, k) => sum + c * [0.299, 0.587, 0.114][k], 0);
+    for (const id of THEMES)
+      for (const dark of [false, true]) {
+        const [light, darkSquare] = boardSquares(id, dark);
+        expect(luma(light) - luma(darkSquare), `${id} ${dark}`).toBeGreaterThan(55);
+      }
+  });
+
+  // The logo's `.mark` once gave the last move its own 32 pixels: here, 32 squares.
+  it("share no class name with the rest of the app", async () => {
     const { readFileSync } = await import("node:fs");
-    const css = readFileSync("src/ui/liveBoards.css", "utf8");
-    const rule = /\.mini-board\s*\{([^}]*)\}/.exec(css)![1];
-    expect(rule).toMatch(/grid-template-columns:\s*repeat\(8,\s*minmax\(0,\s*1fr\)\)/);
-    expect(rule).toMatch(/grid-template-rows:\s*repeat\(8,\s*minmax\(0,\s*1fr\)\)/);
-    expect(rule).toMatch(/aspect-ratio:\s*1/);
+    render(<MiniBoard fen="8/8/8/8/8/8/8/K6k w - - 0 1" lastMove="a2a1" flipped={false} diffSquares={["h1"]} />);
+    const used = new Set([...document.querySelectorAll(".mini-board svg *")].flatMap((e) => (e.getAttribute("class") ?? "").split(" ")).filter(Boolean));
+    expect(used).toContain("moved");
+    const css = readFileSync("src/styles.css", "utf8");
+    expect([...used].filter((name) => new RegExp(`(^|,\\s*)\\.${name}(?![\\w-])`, "m").test(css))).toEqual([]);
+  });
+
+  it("travel with their licence", async () => {
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("public/licenses/cburnett.txt", "utf8")).toContain("Copyright (c) 2006 Colin M.L. Burnett");
   });
 });
 

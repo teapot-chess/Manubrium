@@ -85,13 +85,3 @@ export function completeFen(fen: string): string {
   const defaults = ["", "w", "-", "-", "0", "1"];
   return defaults.map((d, i) => fields[i] ?? d).join(" ");
 }
-
-// The filled glyphs for both sides, coloured by CSS, with U+FE0E so no phone
-// turns the black pawn into an emoji.
-const GLYPH: Record<string, string> = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
-
-export function pieceGlyph(piece: Piece): string {
-  return `${GLYPH[piece.toLowerCase()]}︎`;
-}
-
-export const isWhite = (piece: Piece) => piece === piece.toUpperCase();
