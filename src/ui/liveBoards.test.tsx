@@ -246,7 +246,7 @@ describe("the boards screen", () => {
     );
     open(api);
     const one = await el("#live-table-4-12");
-    expect(one.textContent).toContain("Table 3 · Board 3");
+    expect(one.querySelector(".row-title")!.textContent).toMatch(/^Table 3(?! ·)/);
     expect(one.textContent).toContain("5. Player One – Player Two");
     expect(one.querySelector(".live-state")!.className).toContain("bad");
     expect(one.textContent).toContain("moves guessed");

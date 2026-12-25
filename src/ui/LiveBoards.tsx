@@ -53,6 +53,7 @@ import {
   type SectorFilter,
 } from "../sector";
 import type { Ctx } from "./App";
+import { boardInQuestion, boardTitle, calledLine, capital } from "./boardName";
 import { describeError, Empty, Loading, Notice, resultLabel, Sheet, TopBar, TryAgain } from "./common";
 import { HoldButton } from "./HoldButton";
 import { MosaicControls, useKioskMode, useMosaicPaging, type CycleSeconds, type MosaicCols } from "./MosaicControls";
@@ -373,10 +374,6 @@ export function commandsFor(table: LiveTable, recent: BoardCommand[], mine: Reco
   return [...byId.values()].sort((a, b) => b.id - a.id).slice(0, 6);
 }
 
-function tableTitle(x: LiveTable): string {
-  return x.table !== null ? tr("live.table_n", { n: x.table, name: x.name }) : x.name;
-}
-
 function pairingLine(x: LiveTable): string | null {
   if (!x.pairing) return null;
   return `${x.pairing.label}. ${x.pairing.white ?? "–"} – ${x.pairing.black ?? "–"}`;
@@ -391,7 +388,7 @@ function TableRow(props: { table: LiveTable; box: LiveBox | undefined; now: numb
         <MiniBoard fen={x.fen} lastMove={x.last_move} flipped={x.flipped} size="small" />
         <span class="live-row-text">
           <span class="row-title">
-            {tableTitle(x)}
+            {boardTitle(x)}
             <StateBadge state={x.state} />
           </span>
           <span class="row-sub">{pairingLine(x) ?? (x.game ? tr("live.unknown_game") : tr("live.no_pairing"))}</span>
@@ -426,7 +423,7 @@ function MosaicCard(props: { table: LiveTable; now: number; stale: boolean; onOp
       onClick={props.onOpen}
     >
       <span class="live-mosaic-head">
-        <span class="live-mosaic-title">{x.pairing?.label ? `#${x.pairing.label}` : tableTitle(x)}</span>
+        <span class="live-mosaic-title">{x.pairing?.label ? `#${x.pairing.label}` : boardTitle(x)}</span>
         <StateBadge state={x.state} />
       </span>
       <span class="live-mosaic-side">
@@ -648,7 +645,7 @@ function BoardSheet(props: {
 
   const confirm = (key: string, request: BoardCommandRequest, vars: Record<string, string | number> = {}, danger = true) =>
     setAsk({
-      title: tr(`live.ask.${key}.title` as Key, vars),
+      title: capital(tr(`live.ask.${key}.title` as Key, vars)),
       text: tr(`live.ask.${key}.text` as Key, vars),
       yes: tr(`live.ask.${key}.yes` as Key, vars),
       danger,
@@ -665,12 +662,17 @@ function BoardSheet(props: {
   const hasBuzzable = x.alarms.some((a) => BUZZ_ALARMS.includes(a));
 
   return (
-    <Sheet title={tableTitle(x)} onClose={props.onClose}>
+    <Sheet title={boardTitle(x)} onClose={props.onClose}>
       <div id="live-sheet">
         <p class="sheet-sub">
           {pairingLine(x) ?? tr("live.no_pairing")}
           <StateBadge state={x.state} />
         </p>
+        {calledLine(x) && (
+          <p class="fine" id="live-called">
+            {calledLine(x)}
+          </p>
+        )}
         <HealthLine table={x} box={props.box} now={props.now} health={health({ connected: x.connected, stale: props.stale })} />
         {x.alarm_detail && <p class="live-alarm-detail">{x.alarm_detail}</p>}
         <Chips table={x} />
@@ -821,7 +823,7 @@ function BoardSheet(props: {
                 {x.game ? tr("live.relink") : tr("live.link")}
               </button>
               {(x.game || x.round !== null) && (
-                <button type="button" class="btn danger" id="cmd-unlink" disabled={busy} onClick={() => confirm("unlink", box("unlink"), { name: x.name })}>
+                <button type="button" class="btn danger" id="cmd-unlink" disabled={busy} onClick={() => confirm("unlink", box("unlink"), { name: boardInQuestion(x) })}>
                   {tr("live.unlink")}
                 </button>
               )}
@@ -834,7 +836,7 @@ function BoardSheet(props: {
               <button type="button" class="btn danger" id="cmd-finish" disabled={busy} onClick={() => setPanel("finish")}>
                 {tr("live.finish")}
               </button>
-              <button type="button" class="btn danger" id="cmd-restart" disabled={busy} onClick={() => confirm("restart", box("restart"), { name: x.name })}>
+              <button type="button" class="btn danger" id="cmd-restart" disabled={busy} onClick={() => confirm("restart", box("restart"), { name: boardInQuestion(x) })}>
                 {tr("live.restart")}
               </button>
             </div>

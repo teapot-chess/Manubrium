@@ -41,6 +41,7 @@ import { fanoutForeground, poll, watchForeground, type Foreground } from "../pol
 import { clearSector, filterBoxBoards, hasBoxAlarm, loadSector, saveSector, sectorScopeBox, sortAlarmsFirst, type SectorFilter } from "../sector";
 import type { Ctx } from "./App";
 import { BoxBoardSheet } from "./BoxBoard";
+import { boardTitle } from "./boardName";
 import { BoxList } from "./BoxList";
 import { describeError, Empty, Loading, Notice, resultLabel, Sheet, TopBar } from "./common";
 import { MiniBoard } from "./LiveBoards";
@@ -661,10 +662,6 @@ function Hall(props: {
       )}
     </>
   );
-}
-
-export function boardTitle(b: BoxBoard): string {
-  return b.table !== null ? tr("live.table_n", { n: b.table, name: b.name }) : b.name;
 }
 
 function ClockCheckChip(props: { status: string | null | undefined }) {
