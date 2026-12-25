@@ -1,4 +1,4 @@
-// The default-time card on the current round: the boards where somebody
+// The default time on the current round, a chip and its sheet: the boards where somebody
 // has not turned up, a countdown from when the clocks started, and when it
 // runs out a forfeit per board - the ordinary result entry with the forfeit
 // code, after a question. The list and the arithmetic are src/defaultTime.ts.
@@ -28,7 +28,7 @@ import { HoldButton } from "./HoldButton";
 
 const clockTime = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-export function DefaultTimeCard(props: {
+export function DefaultTimeChip(props: {
   ctx: Ctx;
   t: Tournament;
   round: Round;
@@ -119,22 +119,26 @@ export function DefaultTimeCard(props: {
   const missingNames = (b: Board, missing: Side[]) =>
     missing.map((s) => (s === "white" ? b.white?.name : b.black?.name)).filter(Boolean).join(", ");
 
-  const status = !running
-    ? tr("dt.not_started")
-    : up
-      ? tr("dt.up")
-      : tr("dt.left", { time: formatLeft(left ?? 0) });
+  const count = waiting.length === 1 ? tr("dt.waiting_one") : tr("dt.waiting_other", { n: waiting.length });
+  // A chip among the round's others: who is missing before the clocks start,
+  // the time once they run, and red when it is up.
+  const label = !running
+    ? waiting.length > 0
+      ? tr("dt.chip_n", { n: waiting.length })
+      : tr("dt.title")
+    : `${up ? tr("dt.up") : formatLeft(left ?? 0)}${waiting.length > 0 ? ` · ${waiting.length}` : ""}`;
+  const said = `${tr("dt.title")}: ${!running ? tr("dt.not_started") : up ? tr("dt.up") : tr("dt.left", { time: formatLeft(left ?? 0) })}. ${count}`;
 
   return (
     <>
-      <button type="button" class={`dt-card ${up ? "up" : ""} ${running && !up ? "running" : ""}`} id="default-time" onClick={() => setOpen(true)}>
-        <span class="dt-title">{tr("dt.title")}</span>
-        <span class="dt-status" id="default-time-status">
-          {status}
-        </span>
-        <span class="dt-count">
-          {waiting.length === 1 ? tr("dt.waiting_one") : tr("dt.waiting_other", { n: waiting.length })}
-        </span>
+      <button type="button" class={`chip dt-chip ${up ? "bad" : running ? "active" : ""}`} id="default-time" aria-label={said} onClick={() => setOpen(true)}>
+        {running && (
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="8.5" />
+            <path d="M12 7.5V12l3 2" />
+          </svg>
+        )}
+        {label}
       </button>
 
       {open && !asking && (

@@ -1,6 +1,7 @@
 // Renders the SVG sources into the PNGs @capacitor/assets wants
 // (brand/assets/), then `npm run assets` lets it cut every size for both
-// platforms. Needs only sharp, which @capacitor/assets already brings.
+// platforms. Needs only sharp; the script fetches @capacitor/assets when it
+// runs, a few times a year, so nobody else has to install it.
 import sharp from "sharp";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";

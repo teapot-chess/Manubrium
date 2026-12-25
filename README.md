@@ -67,7 +67,14 @@ Since 1.2 it also:
   time away, with the arbiter's own code as the way in when biometrics will
   not cooperate.
 
-Not yet released, it also:
+It also:
+
+- shows the **round** as a plain list, ten boards to a phone screen: how many
+  results are in, chips for *All*, *Open* and *Check* (results from a phone
+  nobody confirmed, boards that disagree with the arbiter), and after a
+  result the next board without one, by a tap or, if you like, by itself.
+  On a tablet the open board stands beside the list. **Live boards** have a
+  tab once a box reports, and search does not mind a missing accent;
 
 - keeps the screen on and buzzes on a new board alarm (a switch under More),
   shares a hall box game as PGN, and can be notified of a board alarm with the

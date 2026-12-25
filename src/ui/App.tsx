@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import { client, type Client, type TournamentLine } from "../api";
 import { Outbox } from "../queue";
 import { CommandBook } from "../relay";
+import { forgetRounds } from "../roundCache";
+import { forgetSectors } from "../sector";
 import { hallRoutes } from "../hall";
 import { labelFor, type SavedServer } from "../servers";
 import { pendingRevokes, serverList } from "../stores";
@@ -245,6 +247,8 @@ export function App() {
           await outbox.forgetServer(s.base);
           await commands.forgetServer(s.base);
           hallRoutes.forgetServer(s.base);
+          forgetRounds(s.base);
+          forgetSectors(s.base);
           await serverList.remove(s.base);
           await reload();
         }}

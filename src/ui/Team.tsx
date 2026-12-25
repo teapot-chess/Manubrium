@@ -5,7 +5,7 @@
 // The server does the judging. The phone says where it is every half minute
 // or so, reads the others and the notes back, and asks nothing it does not
 // get an answer for: a server that predates all this just answers an error,
-// and the strip stays out of the way.
+// and nothing of this is drawn.
 
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { OfflineError, type Board, type HandoverNote, type Team, type Tournament } from "../api";
@@ -14,6 +14,7 @@ import type { Queued } from "../queue";
 import type { Ctx } from "./App";
 import { describeError, Notice, resultLabel, Sheet } from "./common";
 import { HoldButton } from "./HoldButton";
+import { useKept, type Kept } from "./kept";
 import { t as tr } from "../i18n";
 
 const NOTE_MAX = 500;
@@ -22,11 +23,16 @@ const DEFAULT_BEAT = 30;
 /** The names of some people, as a list. */
 export const names = (list: { label: string }[]): string => list.map((p) => p.label).join(", ");
 
-export function TeamStrip(props: { ctx: Ctx; t: Tournament; round: number; onError?: (message: string) => void }) {
-  const { ctx, t, round } = props;
-  const [team, setTeam] = useState<Team | null>(null);
-  const [notes, setNotes] = useState<HandoverNote[]>([]);
-  const [open, setOpen] = useState(false);
+export interface TeamState {
+  team: Team | null;
+  notes: HandoverNote[];
+  setNotes: (notes: HandoverNote[]) => void;
+}
+
+/** Who else is here and what they left to say, asked again every half minute while the round is on screen. */
+export function useTeam(ctx: Ctx, t: Tournament, round: number, wanted: boolean, kept?: Kept): TeamState {
+  const [team, setTeam] = useKept<Team | null>(kept, "team.others", () => null);
+  const [notes, setNotes] = useKept<HandoverNote[]>(kept, "team.notes", () => []);
   const beat = useRef(DEFAULT_BEAT);
 
   const look = useCallback(async () => {
@@ -42,6 +48,7 @@ export function TeamStrip(props: { ctx: Ctx; t: Tournament; round: number; onErr
   }, [ctx.api, t.id, round]);
 
   useEffect(() => {
+    if (!wanted) return;
     let gone = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
@@ -55,56 +62,72 @@ export function TeamStrip(props: { ctx: Ctx; t: Tournament; round: number; onErr
       if (timer) clearTimeout(timer);
       undo();
     };
-  }, [look]);
+  }, [look, wanted]);
 
-  if (!team) return null;
+  return { team, notes, setNotes };
+}
+
+/** "Joke is entering results in this round too.", or null. */
+function enteringText(team: Team): string | null {
   const entering = team.others.filter((p) => p.entering_here);
-  const pinned = notes.filter((n) => n.pinned);
-  const canWrite = t.can.includes("results") && !t.read_only;
+  if (entering.length === 0) return null;
+  return tr(entering.length === 1 ? "team.entering" : "team.entering_other", { who: names(entering) });
+}
 
+/** How many faces fit beside the round's name; the rest is a number. */
+const FACES = 2;
+
+/** The others, as initials in the header: a ring around whoever is entering results. */
+export function TeamFaces(props: { team: Team; onOpen: () => void }) {
+  const { others } = props.team;
+  if (others.length === 0) return null;
+  // Whoever enters results here comes first: that is the one to know about.
+  const sorted = [...others].sort((a, b) => Number(b.entering_here) - Number(a.entering_here));
+  const shown = sorted.length > FACES + 1 ? sorted.slice(0, FACES) : sorted.slice(0, FACES + 1);
+  const rest = sorted.length - shown.length;
   return (
-    <div class="team-strip" id="team-strip">
-      <div class="team-row">
-        {team.others.length > 0 && (
-          <ul class="team-faces" id="team-faces" aria-label={tr("team.here", { names: names(team.others) })}>
-            {team.others.map((p) => (
-              <li key={p.id} class={`team-avatar ${p.entering_results ? "is-entering" : ""}`} id={`team-${p.id}`} title={p.label}>
-                <span aria-hidden="true">{p.initials}</span>
-                <span class="sr-only">{p.label}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <button type="button" class="chip" id="notes-open" onClick={() => setOpen(true)}>
-          {notes.length > 0 ? tr("notes.button_n", { n: notes.length }) : tr("notes.button")}
-        </button>
-      </div>
-
-      {entering.length > 0 && (
-        <Notice kind="info">
-          <span id="team-entering">{tr(entering.length === 1 ? "team.entering" : "team.entering_other", { who: names(entering) })}</span>
-        </Notice>
+    <button type="button" class="team-faces" id="team-faces" title={names(others)} onClick={props.onOpen}>
+      {shown.map((p) => (
+        <span key={p.id} class={`team-avatar ${p.entering_results ? "is-entering" : ""}`} id={`team-${p.id}`} aria-hidden="true">
+          {p.initials}
+        </span>
+      ))}
+      {rest > 0 && (
+        <span class="team-avatar" aria-hidden="true">
+          +{rest}
+        </span>
       )}
+      <span class="sr-only" id="team-entering">
+        {enteringText(props.team) ?? tr("team.here", { names: names(others) })}
+      </span>
+    </button>
+  );
+}
 
+/** The notes somebody pinned, at the top until resolved, or put away on this phone. */
+export function PinnedNotes(props: {
+  ctx: Ctx;
+  t: Tournament;
+  state: TeamState;
+  hidden: number[];
+  onHide: (id: number) => void;
+  onError?: (message: string) => void;
+}) {
+  const { ctx, t, state } = props;
+  const canWrite = t.can.includes("results") && !t.read_only;
+  const pinned = state.notes.filter((n) => n.pinned && !props.hidden.includes(n.id));
+  return (
+    <>
       {pinned.map((n) => (
         <div class="note pinned" key={n.id} id={`note-pinned-${n.id}`}>
           <span>{n.body}</span>
-          {canWrite && <ResolveButton ctx={ctx} t={t} note={n} onDone={setNotes} onError={props.onError} />}
+          {canWrite && <ResolveButton ctx={ctx} t={t} note={n} onDone={state.setNotes} onError={props.onError} />}
+          <button type="button" class="notice-close" id={`note-hide-${n.id}`} aria-label={tr("notes.hide")} onClick={() => props.onHide(n.id)}>
+            ×
+          </button>
         </div>
       ))}
-
-      {open && (
-        <NotesSheet
-          ctx={ctx}
-          t={t}
-          round={round}
-          notes={notes}
-          canWrite={canWrite}
-          onNotes={setNotes}
-          onClose={() => setOpen(false)}
-        />
-      )}
-    </div>
+    </>
   );
 }
 
@@ -135,16 +158,12 @@ function ResolveButton(props: {
   );
 }
 
-function NotesSheet(props: {
-  ctx: Ctx;
-  t: Tournament;
-  round: number;
-  notes: HandoverNote[];
-  canWrite: boolean;
-  onNotes: (notes: HandoverNote[]) => void;
-  onClose: () => void;
-}) {
+/** Everyone else here, and every open note. */
+export function NotesSheet(props: { ctx: Ctx; t: Tournament; round: number; state: TeamState; onClose: () => void }) {
   const { ctx, t } = props;
+  const { team, notes, setNotes } = props.state;
+  const canWrite = t.can.includes("results") && !t.read_only;
+  const entering = team && enteringText(team);
   const [body, setBody] = useState("");
   const [thisRound, setThisRound] = useState(false);
   const [pin, setPin] = useState(false);
@@ -158,7 +177,7 @@ function NotesSheet(props: {
     setBusy(true);
     try {
       await ctx.api.createNote(t.id, { body: text, round: thisRound && props.round > 0 ? props.round : null, pinned: pin });
-      props.onNotes(await ctx.api.notes(t.id));
+      setNotes(await ctx.api.notes(t.id));
       setBody("");
       setThisRound(false);
       setPin(false);
@@ -172,13 +191,15 @@ function NotesSheet(props: {
 
   return (
     <Sheet title={tr("notes.title")} onClose={props.onClose} dirty={body.trim() !== ""}>
-      {props.notes.length === 0 ? (
+      {team && team.others.length > 0 && <p class="sheet-sub">{tr("team.here", { names: names(team.others) })}</p>}
+      {entering && <Notice kind="info">{entering}</Notice>}
+      {notes.length === 0 ? (
         <p class="empty" id="notes-none">
           {tr("notes.none")}
         </p>
       ) : (
         <ul class="list compact" id="notes-list">
-          {props.notes.map((n) => (
+          {notes.map((n) => (
             <li key={n.id} class="row" id={`note-${n.id}`}>
               <span class="row-main static">
                 <span class="row-title">{n.body}</span>
@@ -186,13 +207,13 @@ function NotesSheet(props: {
                   {[n.pinned ? tr("notes.pinned") : null, n.round ? tr("notes.round", { n: n.round }) : tr("notes.whole"), n.author].filter(Boolean).join(" · ")}
                 </span>
               </span>
-              {props.canWrite && <ResolveButton ctx={ctx} t={t} note={n} onDone={props.onNotes} onError={setError} />}
+              {canWrite && <ResolveButton ctx={ctx} t={t} note={n} onDone={setNotes} onError={setError} />}
             </li>
           ))}
         </ul>
       )}
       {error && <Notice kind="error">{error}</Notice>}
-      {props.canWrite && (
+      {canWrite && (
         <form class="form" id="note-form" onSubmit={save}>
           <h3>{tr("notes.add")}</h3>
           <label for="note-body">{tr("notes.body")}</label>

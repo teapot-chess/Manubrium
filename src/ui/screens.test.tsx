@@ -133,6 +133,12 @@ function tournament(role: "owner" | "arbiter", settings: Record<string, unknown>
   };
 }
 
+/** To another round, through the list behind the round's name. */
+async function goTo(n: number) {
+  fireEvent.click(await el("#round-pick"));
+  fireEvent.click(await el(`#round-go-${n}`));
+}
+
 type FakeApi = { [K in keyof Client]: Mock };
 
 function fakeApi(r: Round): FakeApi {
@@ -227,7 +233,7 @@ describe("a Lite phone's result in the round", () => {
     const api = fakeApi(fromPhone());
     render(<RoundScreen ctx={ctxWith(api)} t={tournament("arbiter")} reloadTournament={async () => undefined} />);
 
-    await screen.findByText(/1 result from a phone to check/);
+    expect((await el("#filter-check")).textContent).toBe("Check 1");
     expect(document.querySelector("#board-1")!.className).toContain("from-phone");
 
     fireEvent.click(document.querySelector("#board-1")!);
@@ -891,9 +897,11 @@ describe("the hall boards' word", () => {
     render(<RoundScreen ctx={ctxWith(api)} t={tournament("owner")} reloadTournament={async () => undefined} />);
 
     const one = await el("#board-report-1");
-    expect(one.className).toContain("mismatch");
+    expect(document.querySelector("#board-1")!.className).toContain("mismatch");
     expect(one.textContent).toContain("board 0-1");
-    expect(document.querySelector("#board-report-2")!.textContent).toContain("playing · 23 moves");
+    expect(document.querySelector("#board-report-2")!.textContent).toBe("move 23");
+    // Both the result and the board's own word are there to compare, and the arbiter is told to.
+    expect(document.querySelector("#filter-check")!.textContent).toBe("Check 1");
 
     fireEvent.click(document.querySelector("#board-2")!);
     expect(document.querySelector(".result-grid .btn.primary")).toBeNull();
@@ -909,6 +917,8 @@ describe("sharing", () => {
     const t = { ...tournament("arbiter"), openresults_url: "https://openresults.cloud/t/7" };
     render(<RoundScreen ctx={ctxWith(api)} t={t} reloadTournament={async () => undefined} />);
 
+    await el("#board-1");
+    fireEvent.click(await el("#round-pick"));
     fireEvent.click(await el("#share-round"));
     await waitFor(() => expect(shareText).toHaveBeenCalledWith("Hall Open, round 1", expect.stringContaining(" 1  White 1  1-0  Black 1")));
     expect((shareText as Mock).mock.calls.at(-1)![1]).toContain("https://openresults.cloud/t/7");
@@ -1185,7 +1195,7 @@ describe("words, not tokens", () => {
   it("shows an unrated player's score without a stray dot", async () => {
     const api = fakeApi(round([board(1, 1, { white: { id: 11, name: "Unrated", title: null, rating: null, score: 1.5 } })]));
     render(<RoundScreen ctx={ctxWith(api)} t={tournament("arbiter")} reloadTournament={async () => undefined} />);
-    expect((await el("#board-1 .name small")).textContent).toBe("1.5");
+    expect((await el("#board-1 .board-score")).textContent).toBe("1.5");
   });
 });
 
@@ -1251,17 +1261,147 @@ describe("the round follows the tournament record", () => {
     const at = (paired: number) => ({ ...tournament("owner"), paired_rounds: paired });
     const view = render(<RoundScreen ctx={ctx} t={at(2)} reloadTournament={reload} />);
     await el("#board-2");
-    fireEvent.click(screen.getByLabelText("Previous round"));
+    await goTo(1);
     await el("#board-1");
     view.rerender(<RoundScreen ctx={ctx} t={at(3)} reloadTournament={reload} />);
     expect(screen.getByText("Round 1")).toBeTruthy();
 
-    fireEvent.click(screen.getByLabelText("Next round"));
-    fireEvent.click(screen.getByLabelText("Next round"));
+    await goTo(3);
     await el("#board-3");
     view.rerender(<RoundScreen ctx={ctx} t={at(4)} reloadTournament={reload} />);
     await el("#board-4");
     expect(screen.getByText("Round 4")).toBeTruthy();
+  });
+});
+
+describe("the round's list", () => {
+  const show = (boards: Board[], extra: Partial<Tournament> = {}, kept?: Map<string, unknown>) => {
+    const api = fakeApi(round(boards));
+    const view = render(<RoundScreen ctx={ctxWith(api)} t={{ ...tournament("owner"), ...extra }} reloadTournament={async () => undefined} kept={kept} />);
+    return { api, view };
+  };
+  // The test browser is as wide as a tablet; these are about the phone.
+  beforeEach(() => void vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined })));
+  afterEach(() => void vi.unstubAllGlobals());
+  const soon = () => new Promise((resolve) => setTimeout(resolve, 30));
+  const numbers = () => [...document.querySelectorAll("#boards .board-no")].map((n) => n.textContent);
+
+  it("counts what is in, a result waiting on this phone included", async () => {
+    const { api } = show([board(1, 1, { result: "1-0" }), board(2, 2), board(3, 3)]);
+    await el("#board-1");
+    expect(document.querySelector("#round-in")!.textContent).toBe("1 of 3 in · Hall Open");
+    api.sync.mockRejectedValue(new OfflineError());
+    fireEvent.click(await el("#board-2"));
+    await hold(await screen.findByText("0-1"));
+    await waitFor(() => expect(document.querySelector("#round-in")!.textContent).toBe("2 of 3 in · Hall Open"));
+    expect(document.querySelector("#filter-open")!.textContent).toBe("Open 1");
+    expect(document.querySelector("#board-2 .result")!.textContent).toBe("0-1Waiting");
+  });
+
+  it("shows only what wants a look, and everything again on a second tap", async () => {
+    const phone = { by: "Hall phone", state: "unconfirmed" as const, at: "2026-10-21T10:00:00" };
+    show([board(1, 1), board(2, 2, { result: "1-0", phone }), board(3, 3, { result: "1-0" })]);
+    fireEvent.click(await el("#filter-check"));
+    expect(numbers()).toEqual(["2"]);
+    fireEvent.click(await el("#filter-check"));
+    expect(numbers()).toEqual(["1", "2", "3"]);
+  });
+
+  it("offers the next open board after a result, past the finished ones and round to the start", async () => {
+    const { api } = show([board(1, 1), board(2, 2), board(3, 3, { result: "1-0" }), board(4, 4)]);
+    fireEvent.click(await el("#board-2"));
+    await hold(await el("#result-1_0"));
+    expect((await el("#entered")).textContent).toContain("Board 2: 1-0");
+    // Nothing opened by itself.
+    expect(document.querySelector(".sheet")).toBeNull();
+    fireEvent.click(await el("#next-board"));
+    expect(document.querySelector(".sheet h2")!.textContent).toBe("Board 4");
+    api.sync.mockClear();
+    await hold(document.querySelector("#result-1_0")!);
+    await waitFor(() => expect(api.sync).toHaveBeenCalledWith(7, [expect.objectContaining({ pairing: 4, result: "1-0" })]));
+    expect((await el("#next-board")).textContent).toBe("Next: 1");
+  });
+
+  it("opens the next board by itself once switched on, and remembers the switch", async () => {
+    show([board(1, 1), board(2, 2)]);
+    fireEvent.click(await el("#board-1"));
+    fireEvent.click(await el("#go-on"));
+    await hold(document.querySelector("#result-1_0")!);
+    await waitFor(() => expect(document.querySelector(".sheet h2")?.textContent).toBe("Board 2"));
+    // Which board this is, and which one just went in, are both said.
+    expect(document.querySelector("#just-entered")!.textContent).toBe("Board 1: 1-0");
+    await waitFor(() => expect(JSON.parse(phone.storage.data.get("manubrium.phone.v1")!).nextBoard).toBe(true));
+    await hold(document.querySelector("#result-0_1")!);
+    // The last one: nothing left to open.
+    await waitFor(() => expect(document.querySelector(".sheet")).toBeNull());
+    expect(document.querySelector("#next-board")).toBeNull();
+    phone.storage.data.delete("manubrium.phone.v1");
+  });
+
+  it("offers to pair the next round when the last result is in", async () => {
+    const next = { number: 2, blocker: null, warnings: [] } as unknown as Tournament["next_round"];
+    show([board(1, 1, { result: "1-0" })], { next_round: next });
+    fireEvent.click(await el("#chip-pair"));
+    await el("#pair-next");
+    cleanup();
+    show([board(1, 1)], { next_round: next });
+    await el("#board-1");
+    expect(document.querySelector("#chip-pair")).toBeNull();
+  });
+
+  it("comes back from another tab as it was left, and drops an answer that lands after it is gone", async () => {
+    const kept = new Map<string, unknown>();
+    const { api, view } = show([board(1, 1, { result: "1-0" }), board(2, 2)], {}, kept);
+    fireEvent.click(await el("#filter-open"));
+    view.unmount();
+    api.round.mockImplementation(() => new Promise<Round>(() => undefined));
+    render(<RoundScreen ctx={ctxWith(api)} t={tournament("owner")} reloadTournament={async () => undefined} kept={kept} />);
+    // Drawn at once, before the server has said anything.
+    expect(numbers()).toEqual(["2"]);
+    expect(document.querySelector("#filter-open")!.getAttribute("aria-pressed")).toBe("true");
+    cleanup();
+
+    localStorage.clear();
+    let answer: (r: Round) => void = () => undefined;
+    api.round.mockImplementation(() => new Promise<Round>((resolve) => (answer = resolve)));
+    const late = render(<RoundScreen ctx={ctxWith(api)} t={tournament("owner")} reloadTournament={async () => undefined} />);
+    late.unmount();
+    await soon();
+    answer(round([board(1, 1)]));
+    await soon();
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("manubrium.round"))).toEqual([]);
+  });
+
+  it("does not ask for the round again when the queue is only sent after the screen is gone", async () => {
+    const { api, view } = show([board(1, 1), board(2, 2)]);
+    let sent: () => void = () => undefined;
+    api.sync.mockImplementation((_id: number, entries: { cid: string }[]) => new Promise((resolve) => (sent = () => resolve(entries.map((e) => ({ cid: e.cid, status: "ok" }))))));
+    fireEvent.click(await el("#board-1"));
+    await hold(document.querySelector("#result-1_0")!);
+    await waitFor(() => expect(api.sync).toHaveBeenCalled());
+    view.unmount();
+    await soon();
+    localStorage.clear();
+    api.round.mockClear();
+    sent();
+    await soon();
+    expect(api.round).not.toHaveBeenCalled();
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("manubrium.round"))).toEqual([]);
+  });
+
+  it("puts the board beside the list on a tablet, and the list stays usable", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("760px"), addEventListener: () => undefined, removeEventListener: () => undefined }));
+    show([board(1, 1), board(2, 2)]);
+    expect((await el("#round-pane")).textContent).toContain("Tap a board");
+    fireEvent.click(await el("#board-1"));
+    expect(document.querySelector(".pane h2")!.textContent).toBe("Board 1");
+    expect(document.querySelector(".sheet-backdrop")).toBeNull();
+    fireEvent.click(await el("#board-2"));
+    expect(document.querySelector(".pane h2")!.textContent).toBe("Board 2");
+    expect(document.querySelector("#board-2")!.className).toContain("selected");
+    // A half-written incident is over the list, not beside it: no other board can be tapped away under it.
+    fireEvent.click(screen.getByText("Log an incident", { selector: ".pane .btn" }));
+    await el(".sheet-backdrop #incident-note");
   });
 });
 
@@ -1310,8 +1450,7 @@ describe("the current round comes from the server", () => {
     );
     render(<RoundScreen ctx={ctxWith(api)} t={roundRobin()} reloadTournament={async () => undefined} />);
     await el("#board-10");
-    fireEvent.click(screen.getByLabelText("Next round"));
-    fireEvent.click(screen.getByLabelText("Next round"));
+    await goTo(3);
     await el("#board-30");
     fireEvent.click(await el("#desk-actions"));
     await screen.findByText("Next round");
@@ -1352,7 +1491,7 @@ describe("a slow answer for another round", () => {
     );
     render(<RoundScreen ctx={ctxWith(api)} t={{ ...tournament("owner"), paired_rounds: 2 }} reloadTournament={async () => undefined} />);
 
-    fireEvent.click(screen.getByLabelText("Previous round"));
+    await goTo(1);
     await el("#board-11");
     release(round([board(22, 1)], { number: 2 }));
     await Promise.resolve();
@@ -1372,7 +1511,7 @@ describe("a slow answer for another round", () => {
     );
     render(<RoundScreen ctx={ctxWith(api)} t={{ ...tournament("owner"), paired_rounds: 2 }} reloadTournament={async () => undefined} />);
     await el("#board-22");
-    fireEvent.click(screen.getByLabelText("Previous round"));
+    await goTo(1);
     expect(screen.getByText("Round 1")).toBeTruthy();
     expect(document.querySelector("#board-22")).toBeNull();
   });

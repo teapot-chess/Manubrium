@@ -33,6 +33,7 @@ import {
 import { buzz } from "../haptics";
 import { alarmKeys, useAlarmBuzz } from "../alarmBuzz";
 import { useKeepAwake } from "../awake";
+import { textMatches } from "../fold";
 import { t as tr, type Key } from "../i18n";
 import { ago, formatAge, formatClock, isFeedStale, stateLabel, stateTone } from "../liveBoards";
 import { native, scanQr, vaultOnly } from "../platform";
@@ -1093,16 +1094,9 @@ function ToolsSheet(props: {
                 ["box-swap-a", a, setA] as const,
                 ["box-swap-b", b, setB] as const,
               ].map(([id, value, set]) => {
-                const q = swapQuery.trim().toLowerCase();
-                const opts = q
-                  ? boards.filter(
-                      (x) =>
-                        String(x.id) === value ||
-                        [x.table, x.board_no, x.name, x.serial, x.white, x.black].some(
-                          (f) => f !== null && f !== undefined && String(f).toLowerCase().includes(q),
-                        ),
-                    )
-                  : boards;
+                const opts = boards.filter(
+                  (x) => String(x.id) === value || textMatches(swapQuery, [x.table, x.board_no, x.name, x.serial, x.white, x.black]),
+                );
                 return (
                   <select key={id} id={id} aria-label={tr("box.swap_title")} value={value} onChange={(e) => set((e.target as HTMLSelectElement).value)}>
                     <option value="">–</option>

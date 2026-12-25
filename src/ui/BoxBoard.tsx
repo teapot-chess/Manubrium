@@ -10,6 +10,7 @@ import { OfflineError } from "../api";
 import { BUZZ_ALARMS, clearSnooze, snoozeBoard, snoozedUntil } from "../alarmBuzz";
 import type { BoxAlternatives, BoxBoard, BoxBoardDetail, BoxClient, BoxPairing, BoxState } from "../box";
 import { completeFen, fenProblem, parseFen, type FenProblem } from "../fen";
+import { textMatches } from "../fold";
 import { t as tr, type Key } from "../i18n";
 import { ago, finishLabel, formatClock, plyName, runName, stateLabel, stateTone } from "../liveBoards";
 import { gamePgn } from "../pgn";
@@ -602,12 +603,7 @@ function Side(props: { name: string | null; fallback: string; ms: number | null;
 function LinkPanel(props: { tournament: BoxState["tournaments"][number] | null; onClose: () => void; onPick: (p: BoxPairing) => void }) {
   const t = props.tournament;
   const [query, setQuery] = useState("");
-  const q = query.trim().toLowerCase();
-  const shown = t
-    ? q
-      ? t.pairings.filter((p) => [p.board, p.label, p.white, p.black].some((v) => v !== null && v !== undefined && String(v).toLowerCase().includes(q)))
-      : t.pairings
-    : [];
+  const shown = t ? t.pairings.filter((p) => textMatches(query, [p.board, p.label, p.white, p.black])) : [];
   return (
     <Sheet title={t ? tr("live.link_title", { round: t.round ?? 1 }) : tr("live.link")} onClose={props.onClose}>
       {(!t || t.pairings.length === 0) && <Empty>{tr("live.link_no_boards")}</Empty>}

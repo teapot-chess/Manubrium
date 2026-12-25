@@ -13,15 +13,17 @@ export interface PhoneSettings {
   checkUpdates: boolean;
   /** A buzz when a board raises an alarm while its screen is up. On unless switched off. */
   buzzAlarms: boolean;
+  /** After a result, open the next board without one. Off unless switched on, in the result sheet itself. */
+  nextBoard: boolean;
 }
 
-export const PHONE_DEFAULTS: PhoneSettings = { remindDefaultTime: false, checkUpdates: true, buzzAlarms: true };
+export const PHONE_DEFAULTS: PhoneSettings = { remindDefaultTime: false, checkUpdates: true, buzzAlarms: true, nextBoard: false };
 
 export async function loadPhoneSettings(store: KeyValue): Promise<PhoneSettings> {
   try {
     const raw = await store.get(PHONE_KEY);
     const v = raw ? (JSON.parse(raw) as Partial<PhoneSettings>) : {};
-    return { remindDefaultTime: v.remindDefaultTime === true, checkUpdates: v.checkUpdates !== false, buzzAlarms: v.buzzAlarms !== false };
+    return { remindDefaultTime: v.remindDefaultTime === true, checkUpdates: v.checkUpdates !== false, buzzAlarms: v.buzzAlarms !== false, nextBoard: v.nextBoard === true };
   } catch {
     return PHONE_DEFAULTS;
   }

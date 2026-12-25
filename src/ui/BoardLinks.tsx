@@ -15,7 +15,7 @@ import { BoxEntry } from "./BoxEntry";
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(dateLocale(), { dateStyle: "short", timeStyle: "short" }) : null);
 
-export function BoardLinks(props: { ctx: Ctx; t: Tournament }) {
+export function BoardLinks(props: { ctx: Ctx; t: Tournament; boardsTab?: boolean }) {
   const { ctx, t } = props;
   const [links, setLinks] = useState<BoardLink[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -89,10 +89,11 @@ export function BoardLinks(props: { ctx: Ctx; t: Tournament }) {
 
   return (
     <section id="board-links-section">
-      <h2>{tr("boards.title")}</h2>
-      <button type="button" class="btn primary block" id="open-live-boards" onClick={() => setLive(true)}>
-        {tr("live.open")}
-      </button>
+      {!props.boardsTab && (
+        <button type="button" class="btn primary block" id="open-live-boards" onClick={() => setLive(true)}>
+          {tr("live.open")}
+        </button>
+      )}
       {live && <LiveBoardsScreen ctx={ctx} t={t} onClose={() => setLive(false)} />}
       {error && (
         <Notice kind="error" onClose={() => setError(null)}>

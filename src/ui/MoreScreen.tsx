@@ -12,6 +12,8 @@ import { BoardLinks } from "./BoardLinks";
 import { BoxEntry } from "./BoxEntry";
 import { LiveBoardsScreen } from "./LiveBoards";
 import { HallPanel } from "./HallPanel";
+import { Fold } from "./Fold";
+import type { Kept } from "./kept";
 import { PhoneSettings } from "./PhoneSettings";
 import { refusalText } from "../queue";
 import { incidentKinds } from "./RoundScreen";
@@ -66,8 +68,15 @@ export function settingValue(key: string, v: unknown): string {
   return String(v);
 }
 
-export function MoreScreen(props: { ctx: Ctx; t: Tournament; reloadTournament?: () => Promise<void> }) {
-  const { ctx, t } = props;
+export function MoreScreen(props: {
+  ctx: Ctx;
+  t: Tournament;
+  reloadTournament?: () => Promise<void>;
+  kept?: Kept;
+  /** Live boards have a tab of their own, so there is no button for them here. */
+  boardsTab?: boolean;
+}) {
+  const { ctx, t, kept } = props;
   const [incidents, setIncidents] = useState<Incident[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -131,8 +140,25 @@ export function MoreScreen(props: { ctx: Ctx; t: Tournament; reloadTournament?: 
 
   return (
     <div class="more">
-      <section>
-        <h2>{tr("more.on_phone")}</h2>
+      {error && (
+        <Notice kind="error" onClose={() => setError(null)}>
+          {error}
+        </Notice>
+      )}
+      {info && (
+        <Notice kind="ok" onClose={() => setInfo(null)}>
+          {info}
+        </Notice>
+      )}
+
+      <Fold
+        id="queue"
+        title={tr("more.on_phone")}
+        note={queued.length > 0 ? tr("tournaments.waiting", { n: queued.length }) : null}
+        tone="warn"
+        open={queued.length > 0}
+        kept={kept}
+      >
         {queued.length === 0 ? (
           <Empty>{tr("more.nothing_waiting")}</Empty>
         ) : (
@@ -178,21 +204,10 @@ export function MoreScreen(props: { ctx: Ctx; t: Tournament; reloadTournament?: 
             ))}
           </ul>
         )}
-      </section>
+      </Fold>
 
       {desk && (
-        <section>
-          <h2>{tr("more.incidents")}</h2>
-          {error && (
-            <Notice kind="error" onClose={() => setError(null)}>
-              {error}
-            </Notice>
-          )}
-          {info && (
-            <Notice kind="ok" onClose={() => setInfo(null)}>
-              {info}
-            </Notice>
-          )}
+        <Fold id="incidents" title={tr("more.incidents")} note={incidents && incidents.length > 0 ? String(incidents.length) : null} kept={kept}>
           {!incidents && !error && <Loading />}
           {!incidents && error && <TryAgain id="incidents-retry" onClick={() => {
             setError(null);
@@ -231,27 +246,35 @@ export function MoreScreen(props: { ctx: Ctx; t: Tournament; reloadTournament?: 
               ))}
             </ul>
           )}
-        </section>
+        </Fold>
       )}
-
-      {desk && <BoardLinks ctx={ctx} t={t} />}
-
-      {!desk && t.can.includes("results") && (
-        <section id="arbiter-live-boards">
-          <h2>{tr("boards.title")}</h2>
-          <button type="button" class="btn block" id="open-live-boards" onClick={() => setLiveBoards(true)}>
-            {tr("live.open")}
-          </button>
-          {liveBoards && <LiveBoardsScreen ctx={ctx} t={t} onClose={() => setLiveBoards(false)} />}
-          <BoxEntry tournament={{ ctx, t }} />
-        </section>
-      )}
-
-      {desk && <HallPanel ctx={ctx} t={t} />}
 
       {desk && (
-        <section>
-          <h2>{tr("set.title")}</h2>
+        <Fold id="boards" title={tr("boards.title")} kept={kept}>
+          <BoardLinks ctx={ctx} t={t} boardsTab={props.boardsTab} />
+        </Fold>
+      )}
+
+      {!desk && t.can.includes("results") && (
+        <Fold id="boards" title={tr("boards.title")} kept={kept}>
+          {!props.boardsTab && (
+            <button type="button" class="btn block" id="open-live-boards" onClick={() => setLiveBoards(true)}>
+              {tr("live.open")}
+            </button>
+          )}
+          {liveBoards && <LiveBoardsScreen ctx={ctx} t={t} onClose={() => setLiveBoards(false)} />}
+          <BoxEntry tournament={{ ctx, t }} />
+        </Fold>
+      )}
+
+      {desk && (
+        <Fold id="hall" title={tr("hall.title")} kept={kept}>
+          <HallPanel ctx={ctx} t={t} />
+        </Fold>
+      )}
+
+      {desk && (
+        <Fold id="settings" title={tr("set.title")} kept={kept}>
           {canEdit ? (
             <button type="button" class="btn block" id="edit-settings" onClick={() => setEditing(true)}>
               {tr("more.change_settings")}
@@ -277,7 +300,7 @@ export function MoreScreen(props: { ctx: Ctx; t: Tournament; reloadTournament?: 
               </div>
             )}
           </dl>
-        </section>
+        </Fold>
       )}
 
       {editing && (
@@ -308,7 +331,9 @@ export function MoreScreen(props: { ctx: Ctx; t: Tournament; reloadTournament?: 
         </Sheet>
       )}
 
-      <PhoneSettings />
+      <Fold id="phone" title={tr("phone.title")} kept={kept}>
+        <PhoneSettings />
+      </Fold>
 
       <section>
         <h2>{tr("more.signed_in")}</h2>
