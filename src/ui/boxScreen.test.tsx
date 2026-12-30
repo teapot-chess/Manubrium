@@ -284,6 +284,55 @@ describe("the hall", () => {
     expect(document.querySelector("#box-list")).toBeNull();
   });
 
+  // An illegal move changes what the board reads and not the game, so the box is
+  // not asked for the moves again: the sensors kept showing the board before it.
+  it("shows the sensors as they are now, and marks an illegal move on the game too", async () => {
+    let now = board({ raw_fen: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1", diff_squares: [] });
+    signedIn();
+    fakeBox({ "GET /boards/3": () => [200, { ...board({ raw_fen: now.raw_fen, diff_squares: [] }), plies: [{ san: "e4", flags: [] }], start_fen: null, games: [] }] }, () =>
+      hall({ boards: [now] }),
+    );
+    open();
+    fireEvent.click(await el("#box-board-3"));
+    await el("#box-moves");
+    const marked = () => [...document.querySelectorAll("#box-sheet .mini-board .sq.diff")].map((s) => s.getAttribute("data-square")).sort();
+    expect(marked()).toEqual([]);
+
+    const illegal = "rnbqkb1r/pppppppp/8/4n3/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    now = { ...now, state: "out_of_sync", alarms: ["illegal_move"], alarm_detail: "Illegal move from g8 to e5", raw_fen: illegal, diff_squares: ["g8", "e5"] };
+    await waitFor(() => expect(marked()).toEqual(["e5", "g8"]), { timeout: 5000 });
+    expect(document.querySelector("#box-sheet .mini-board use[data-on=g8]")).not.toBeNull();
+    fireEvent.click(await el("#box-view-sensors"));
+    expect(document.querySelector("#box-sheet .mini-board use[data-on=g8]")).toBeNull();
+    expect(document.querySelector("#box-sheet .mini-board use[data-on=e5]")).not.toBeNull();
+  }, 10_000);
+
+  it("says a repetition as the box does, with the moves it is counted from", async () => {
+    const draw = {
+      over: true,
+      title: "The same position five times",
+      text: "The same position 5 times, White to move: after the start, 2...Ng8.",
+      checks: ["En passant: not possible in any of them.", "You decide."],
+      plies: [0, 4],
+    };
+    const b = board({ draw, notes: [`${draw.title}. ${draw.text}`, "e4 seems dead"] });
+    signedIn();
+    const plies = ["Nf3", "Nf6", "Ng1", "Ng8"].map((san) => ({ san, flags: [] }));
+    fakeBox({ "GET /boards/3": () => [200, { ...b, plies, start_fen: null, games: [] }] }, () => hall({ boards: [b] }));
+    open();
+    const row = await el("#box-board-3");
+    expect(row.querySelector(".live-chip.alarm")!.textContent).toBe(draw.title);
+    fireEvent.click(row);
+    const card = await el("#box-draw");
+    expect(card.textContent).toContain("White to move");
+    expect(card.textContent).toContain("En passant: not possible");
+    // Once, not in the notes as well: those are for an app that has no card.
+    expect((await el("#box-notes")).textContent).toBe("e4 seems dead");
+    await el("#box-moves");
+    const same = [...document.querySelectorAll("#box-moves .same")].map((x) => x.textContent);
+    expect(same).toEqual(["Ng82×"]);
+  });
+
   it("filters boards with SectorBar, toggles Mosaic view, surfaces clock_check & last_seen, searches link/swap pickers, and toggles Sensors/Game raw_fen", async () => {
     const rawFen = "rnbqkbnr/pppppppp/8/8/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 1";
     const b1 = board({

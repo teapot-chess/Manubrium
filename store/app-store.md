@@ -94,6 +94,12 @@ The round shows ten boards at a glance, with filters for what is still open and 
 **Wat is er nieuw** (1.10.2, met 1.10.0 en 1.10.1 erbij, NL):
 De ronde toont tien borden in een oogopslag, met filters voor wat nog open is en wat nagekeken moet worden. Na een uitslag is het volgende open bord één tik ver. Live borden hebben een eigen tab en echt getekende stukken. Filter op tafelnummers en zoek zonder accenten. De stand houdt de namen in beeld, en een tab onthoudt waar je was. Rondes die je opende blijven leesbaar zonder verbinding. Een aangesloten scherm spiegelt de iPhone weer.
 
+**What's new** (1.11.0):
+On a board of the hall's Alnasl box, the sensors now follow the board after an illegal move, and the squares that differ are outlined on the game. A position that came back three or five times, or fifty and seventy-five moves without progress, is shown with the moves it is counted from (Alnasl 0.46.0 or later).
+
+**Wat is er nieuw** (1.11.0, NL):
+Bij een bord van het Alnasl-kastje van de zaal volgen de sensoren het bord nu ook na een onreglementaire zet, en de velden die verschillen zijn omlijnd op de partij. Een stelling die drie of vijf keer voorkwam, of vijftig en vijfenzeventig zetten zonder vooruitgang, zie je met de zetten waarop de telling steunt (Alnasl 0.46.0 of nieuwer).
+
 **Support URL:** https://pairings.cloud/help
 **Marketing URL:** https://pairings.cloud
 **Privacy policy URL:** https://pairings.cloud/help/manubrium-privacy

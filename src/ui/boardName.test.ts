@@ -18,7 +18,7 @@ describe("what a board is called", () => {
   });
 
   it("keeps a name that says something", () => {
-    for (const name of ["Window", "Board 06310", "Board 3 (spare)", "Simulator 1"]) {
+    for (const name of ["Window", "Board 06310", "SN 06310", "Board 3 (spare)", "Simulator 1"]) {
       expect(boardTitle({ table: 1, name })).toBe(`Table 1 · ${name}`);
       expect(calledLine({ table: 1, name })).toBeNull();
     }

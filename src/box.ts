@@ -113,6 +113,8 @@ export interface BoxBoard {
   white: string | null;
   black: string | null;
   notes: string[];
+  /** A count that makes the game a draw (`over`), or that a player may claim one on. In the box's words. */
+  draw?: { over: boolean; title: string; text: string; checks: string[]; plies: number[] } | null;
 }
 
 export interface BoxGame {

@@ -160,11 +160,18 @@ export function BoxBoardSheet(props: {
 
   const title = boardTitle(b);
   const called = calledLine(b);
-  const rawFen = detail?.raw_fen ?? b.raw_fen ?? null;
-  const diffSquares = detail?.diff_squares ?? b.diff_squares ?? [];
+  // From the list, which is asked for every few seconds. `detail` is asked for
+  // when the game moves on, and an illegal move is just what does not do that:
+  // the sensors kept showing the board as it stood before it.
+  const rawFen = b.raw_fen ?? null;
+  const diffSquares = b.diff_squares ?? [];
   const showSensors = viewMode === "sensors" && rawFen !== null;
-  const seen = ago(detail?.last_seen ?? b.last_seen, props.now);
-  const clockCheck = detail?.clock_check ?? b.clock_check ?? null;
+  // Out of sync, the squares are marked on the game too, as on the box's page.
+  const marked = showSensors || b.state === "out_of_sync" ? diffSquares : [];
+  const seen = ago(b.last_seen, props.now);
+  const clockCheck = b.clock_check ?? null;
+  // An older app reads the count from the notes; here it has a card.
+  const notes = b.draw ? b.notes.filter((n) => n !== `${b.draw!.title}. ${b.draw!.text}`) : b.notes;
   const snoozeUntil = snoozedUntil(props.snoozeKey, props.now);
   const hasBuzzable = b.alarms.some((a) => BUZZ_ALARMS.includes(a));
 
@@ -234,7 +241,7 @@ export function BoxBoardSheet(props: {
           fen={showSensors ? rawFen : b.fen}
           lastMove={showSensors ? null : b.last_move}
           flipped={b.flipped}
-          diffSquares={showSensors ? diffSquares : undefined}
+          diffSquares={marked}
         />
         <Side
           name={b.flipped ? b.black : b.white}
@@ -243,9 +250,9 @@ export function BoxBoardSheet(props: {
           running={b.running === (b.flipped ? "black" : "white")}
           frozen={props.stale}
         />
-        {showSensors && diffSquares.length > 0 && (
+        {marked.length > 0 && (
           <p class="fine" id="box-sensors-diff">
-            {diffSquares.length === 1 ? tr("box.sensors_diff_one") : tr("box.sensors_diff_other", { n: diffSquares.length })}
+            {marked.length === 1 ? tr("box.sensors_diff_one") : tr("box.sensors_diff_other", { n: marked.length })}
           </p>
         )}
 
@@ -256,9 +263,21 @@ export function BoxBoardSheet(props: {
           </Notice>
         )}
 
-        {b.notes.length > 0 && (
+        {b.draw && (
+          <div class={`box-card box-draw ${b.draw.over ? "over" : ""}`} id="box-draw" role={b.draw.over ? "alert" : "status"}>
+            <strong>{b.draw.title}</strong>
+            <p>{b.draw.text}</p>
+            {b.draw.checks.map((check, i) => (
+              <p class="fine" key={i}>
+                {check}
+              </p>
+            ))}
+          </div>
+        )}
+
+        {notes.length > 0 && (
           <ul class="box-checks" id="box-notes">
-            {b.notes.map((n, i) => (
+            {notes.map((n, i) => (
               <li key={i} class="warn">
                 <span>{n}</span>
               </li>
@@ -348,12 +367,13 @@ export function BoxBoardSheet(props: {
                   <button
                     type="button"
                     key={ply}
-                    class={`box-ply ${flags.includes("guessed") ? "guessed" : ""} ${picked === ply ? "picked" : ""}`}
+                    class={`box-ply ${flags.includes("guessed") ? "guessed" : ""} ${b.draw?.plies.includes(ply) ? "same" : ""} ${picked === ply ? "picked" : ""}`}
                     data-ply={ply}
                     disabled={!may}
                     onClick={() => setPicked(picked === ply ? null : ply)}
                   >
                     {san}
+                    {b.draw?.plies.includes(ply) && <sup>{b.draw.plies.indexOf(ply) + 1}×</sup>}
                   </button>
                 ))}
               </li>

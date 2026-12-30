@@ -123,9 +123,10 @@ export function hasLiveAlarm(t: Pick<LiveTable, "alarms" | "guessed_plies" | "st
 }
 
 export function hasBoxAlarm(
-  b: Pick<BoxBoard, "alarms" | "alarm_detail" | "move_missing" | "pairing_flag" | "start_wrong" | "missing" | "guessed_plies" | "state">,
+  b: Pick<BoxBoard, "alarms" | "alarm_detail" | "move_missing" | "pairing_flag" | "start_wrong" | "missing" | "guessed_plies" | "state" | "draw">,
 ): boolean {
   return (
+    Boolean(b.draw) ||
     b.alarms.length > 0 ||
     Boolean(b.alarm_detail) ||
     b.move_missing ||

@@ -692,6 +692,7 @@ function BoardRow(props: { board: BoxBoard; touched: boolean; now: number; onOpe
           {!b.enabled && <span class="row-sub">{tr("box.switched_off")}</span>}
           <span class="live-chips">
             {b.alarm_detail && <span class="live-chip alarm">{b.alarm_detail}</span>}
+            {b.draw && <span class={`live-chip ${b.draw.over ? "alarm" : "draft"}`}>{b.draw.title}</span>}
             {b.move_missing && <span class="live-chip alarm">{tr("box.move_missing")}</span>}
             {b.pairing_flag && <span class="live-chip alarm">{tr("live.alarm.pairing_changed")}</span>}
             {b.start_wrong && <span class="live-chip alarm">{tr("live.alarm.setup")}</span>}
@@ -740,7 +741,8 @@ function BoxMosaicCard(props: { board: BoxBoard; touched: boolean; stale: boolea
         {!b.connected && <span class="live-chip alarm">{tr("live.health.lost")}</span>}
         {props.touched && <span class="live-chip draft">{tr("box.touched")}</span>}
         {b.alarm_detail && <span class="live-chip alarm">{b.alarm_detail}</span>}
-        {b.move_missing && <span class="live-chip alarm">{tr("box.move_missing")}</span>}
+        {b.draw && <span class={`live-chip ${b.draw.over ? "alarm" : "draft"}`}>{b.draw.title}</span>}
+            {b.move_missing && <span class="live-chip alarm">{tr("box.move_missing")}</span>}
         {b.pairing_flag && <span class="live-chip alarm">{tr("live.alarm.pairing_changed")}</span>}
         {b.start_wrong && <span class="live-chip alarm">{tr("live.alarm.setup")}</span>}
         {b.missing.some((m) => !m.ack) && <span class="live-chip alarm">{tr("live.alarm.pieces_unseen")}</span>}
