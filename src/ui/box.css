@@ -8,6 +8,10 @@
 .box-card ul { margin: 6px 0; padding-left: 18px; }
 .box-round { margin: 2px 0 6px; color: var(--text-soft); font-size: 13px; }
 
+.box-draw { background: var(--warn-soft); border-color: var(--warn); }
+.box-draw p { margin: 4px 0 0; }
+.box-draw.over { background: var(--danger-soft); border-color: var(--danger); }
+
 .box-checks { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .box-checks li { font-size: 13.5px; border-radius: 8px; background: var(--surface-alt); }
 .box-checks li > span, .box-checks li > button { display: block; width: 100%; padding: 7px 10px; text-align: left; }
@@ -28,4 +32,6 @@
 }
 .box-ply:disabled { cursor: default; }
 .box-ply.guessed { color: var(--danger); font-weight: 700; }
+.box-ply.same { background: var(--warn-soft); }
+.box-ply sup { margin-left: 2px; font-size: 10px; color: var(--text-soft); }
 .box-ply.picked { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
