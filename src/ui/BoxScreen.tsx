@@ -1,7 +1,10 @@
 // The hall box, from the phone: scan the code on the box's Setup page, give
-// the PIN, and do the hall's work walking between the tables - number the
-// boards by touching them, link them, follow the round, repair a game
-// (BoxBoard.tsx). It talks to the box and to nothing else (src/box.ts).
+// the PIN, and do the arbiter's work walking between the tables - see which
+// board needs somebody, link it to its pairing, follow the round, repair a
+// game (BoxBoard.tsx). It talks to the box and to nothing else (src/box.ts).
+//
+// Setting the boards up - adding, numbering, naming, ports, the link to
+// OpenPairings - is done on the box's own web page; this screen opens it.
 //
 // The boxes signed in to are kept (BoxList.tsx), so that the PIN is typed
 // once and not every club evening.
@@ -11,7 +14,7 @@
 // the arbiter's hand.
 
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { OfflineError, type Tournament } from "../api";
+import { OfflineError } from "../api";
 import { pushBack } from "../back";
 import {
   BoxError,
@@ -24,22 +27,18 @@ import {
   type BoxAnswer,
   type BoxBoard,
   type BoxClient,
-  type BoxPorts,
   type BoxState,
   type BoxTournament,
   type Boxes,
   type SavedBox,
 } from "../box";
-import { buzz } from "../haptics";
 import { alarmKeys, useAlarmBuzz } from "../alarmBuzz";
 import { useKeepAwake } from "../awake";
-import { textMatches } from "../fold";
 import { t as tr, type Key } from "../i18n";
 import { ago, formatAge, formatClock, isFeedStale, stateLabel, stateTone } from "../liveBoards";
 import { native, scanQr, vaultOnly } from "../platform";
 import { fanoutForeground, poll, watchForeground, type Foreground } from "../poll";
 import { clearSector, filterBoxBoards, hasBoxAlarm, loadSector, saveSector, sectorScopeBox, sortAlarmsFirst, type SectorFilter } from "../sector";
-import type { Ctx } from "./App";
 import { BoxBoardSheet } from "./BoxBoard";
 import { boardTitle } from "./boardName";
 import { BoxList } from "./BoxList";
@@ -58,8 +57,6 @@ const say = (e: unknown) => (e instanceof OfflineError ? e.message : describeErr
 
 export interface BoxScreenProps {
   onClose: () => void;
-  /** Opened from a tournament: its board code can be handed to the box. */
-  tournament?: { ctx: Ctx; t: Tournament };
   /** A scanned or pasted address from another screen. */
   initial?: string;
   foreground?: Foreground;
@@ -293,7 +290,6 @@ export function BoxScreen(props: BoxScreenProps) {
           <Hall
             key={stage.box.base + stage.box.token}
             box={stage.box}
-            tournament={props.tournament}
             foreground={props.foreground}
             mosaic={mosaic}
             kiosk={kiosk.kiosk}
@@ -386,7 +382,6 @@ export type Act = (run: () => Promise<BoxAnswer>) => Promise<BoxAnswer | null>;
 
 function Hall(props: {
   box: SavedBox;
-  tournament?: { ctx: Ctx; t: Tournament };
   foreground?: Foreground;
   mosaic: boolean;
   kiosk: boolean;
@@ -406,7 +401,6 @@ function Hall(props: {
   const [busy, setBusy] = useState(false);
   const [openId, setOpenId] = useState<number | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
-  const [panel, setPanel] = useState<"tools" | null>(null);
   const [filter, setFilter] = useState<SectorFilter>(() => loadSector(scope));
   const [query, setQuery] = useState("");
   const [pinAlarms, setPinAlarms] = useState(true);
@@ -553,8 +547,6 @@ function Hall(props: {
       {!open && noteView}
       {!may && <Notice kind="info">{tr("box.look_only")}</Notice>}
 
-      <Walk state={state} client={client} act={act} busy={busy} />
-
       {state.tournaments.map((t) => (
         <TournamentCard key={t.id} t={t} client={client} may={may} busy={busy} act={act} ask={setAsk} onBoard={setOpenId} />
       ))}
@@ -616,11 +608,10 @@ function Hall(props: {
         </button>
       )}
 
-      {may && (
-        <button type="button" class="btn block" id="box-tools" onClick={() => setPanel("tools")}>
-          {tr("box.tools")}
-        </button>
-      )}
+      <p class="fine">{tr("box.web_only")}</p>
+      <a class="btn block" id="box-web" href={props.box.base} target="_blank" rel="noopener">
+        {tr("box.open_web")}
+      </a>
       <button type="button" class="btn ghost block" id="box-switch" onClick={props.onSwitch}>
         {tr("box.saved")}
       </button>
@@ -641,10 +632,6 @@ function Hall(props: {
             setNote(null);
           }}
         />
-      )}
-
-      {panel === "tools" && (
-        <ToolsSheet client={client} state={state} tournament={props.tournament} busy={busy} act={act} note={noteView || null} onClose={() => setPanel(null)} />
       )}
 
       {ask && (
@@ -750,88 +737,6 @@ function BoxMosaicCard(props: { board: BoxBoard; touched: boolean; stale: boolea
         <ClockCheckChip status={b.clock_check} />
       </span>
     </button>
-  );
-}
-
-// Numbering by touch. The run is on the box: closing this screen, or losing
-// the network between two tables, loses nothing.
-function Walk(props: { state: BoxState; client: BoxClient; busy: boolean; act: Act }) {
-  const walk = props.state.walk;
-  const [first, setFirst] = useState("1");
-  const [starting, setStarting] = useState(false);
-  const count = walk?.done.length ?? 0;
-  const seen = useRef(count);
-
-  // A board got its number: felt, because the arbiter is looking at the table.
-  useEffect(() => {
-    if (count > seen.current) buzz("lock");
-    seen.current = count;
-  }, [count]);
-
-  const step = (what: "undo" | "skip" | "stop") => props.act(() => props.client.hallAction("walk", { do: what }));
-  const from = Number(first);
-  const valid = Number.isInteger(from) && from >= 1 && from <= 9999;
-
-  if (walk)
-    return (
-      <section class="box-walk" id="box-walk">
-        <h2>{tr("box.walk_title")}</h2>
-        <p class="box-walk-next">
-          <span>{tr("box.walk_next")}</span>
-          <strong id="box-walk-next">{walk.next}</strong>
-        </p>
-        <p>{tr("box.walk_hint", { n: walk.next })}</p>
-        {walk.done[0] && (
-          <p class="box-walk-last" id="box-walk-last">
-            {tr("box.walk_got", { name: walk.done[0].name, n: walk.done[0].table })}
-            {walk.done[0].serial && ` · ${tr("box.serial", { serial: walk.done[0].serial })}`}
-          </p>
-        )}
-        <p class="fine">{tr("box.walk_count", { done: walk.done.length, total: walk.total })}</p>
-        {props.state.may.change && (
-          <div class="live-actions">
-            <button type="button" class="btn" id="box-walk-undo" disabled={props.busy} onClick={() => step("undo")}>
-              {tr("box.walk_undo")}
-            </button>
-            <button type="button" class="btn" id="box-walk-skip" disabled={props.busy} onClick={() => step("skip")}>
-              {tr("box.walk_skip")}
-            </button>
-            <button type="button" class="btn danger" id="box-walk-stop" disabled={props.busy} onClick={() => step("stop")}>
-              {tr("box.walk_stop")}
-            </button>
-          </div>
-        )}
-      </section>
-    );
-
-  if (!props.state.may.change || props.state.boards.length === 0) return null;
-
-  return (
-    <>
-      <button type="button" class="btn primary block" id="box-walk-open" onClick={() => setStarting(true)}>
-        {tr("box.walk_open")}
-      </button>
-      {starting && (
-        <Sheet title={tr("box.walk_title")} onClose={() => setStarting(false)}>
-          <p class="sheet-sub">{tr("box.walk_text")}</p>
-          <form
-            class="form"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!valid) return;
-              await props.act(() => props.client.hallAction("walk", { do: "start", first: from }));
-              setStarting(false);
-            }}
-          >
-            <label for="box-walk-first">{tr("box.first_table")}</label>
-            <input id="box-walk-first" inputMode="numeric" value={first} onInput={(e) => setFirst((e.target as HTMLInputElement).value)} />
-            <button type="submit" class="btn primary block" id="box-walk-start" disabled={props.busy || !valid}>
-              {tr("box.walk_start")}
-            </button>
-          </form>
-        </Sheet>
-      )}
-    </>
   );
 }
 
@@ -970,216 +875,5 @@ function TournamentCard(props: {
         </div>
       )}
     </section>
-  );
-}
-
-// The hall as a whole: numbering without walking, swapping, ports, tables
-// of a tournament, and the code that links the box to OpenPairings.
-function ToolsSheet(props: {
-  client: BoxClient;
-  state: BoxState;
-  tournament?: { ctx: Ctx; t: Tournament };
-  busy: boolean;
-  act: Act;
-  note: preact.ComponentChildren;
-  onClose: () => void;
-}) {
-  const { client, state, act } = props;
-  const boards = byTable(state.boards);
-  const [first, setFirst] = useState("1");
-  const [a, setA] = useState("");
-  const [b, setB] = useState("");
-  const [swapQuery, setSwapQuery] = useState("");
-  const [range, setRange] = useState({ tournament: String(state.tournaments[0]?.id ?? ""), from: "", to: "" });
-  const [code, setCode] = useState("");
-  const [ports, setPorts] = useState<BoxPorts | null>(null);
-  const [portError, setPortError] = useState<string | null>(null);
-  const [making, setMaking] = useState(false);
-  const number = (s: string) => (/^\d{1,4}$/.test(s.trim()) && Number(s) >= 1 ? Number(s) : null);
-
-  useEffect(() => {
-    if (!state.may.add_boards) return;
-    client.ports().then(setPorts, (e) => setPortError(say(e)));
-  }, []);
-
-  async function sendCode(value: string) {
-    const done = await act(() => client.hallAction("add_code", { code: value }));
-    // A secret: not left in the field.
-    if (done) setCode("");
-  }
-
-  async function scanCode() {
-    const seen = await scanQr();
-    if (seen) await sendCode(seen.trim());
-  }
-
-  // A code for the tournament on screen, made on OpenPairings and handed to
-  // the box: nothing to copy from one screen to another.
-  async function linkThisTournament() {
-    const here = props.tournament!;
-    setMaking(true);
-    await act(async () => {
-      const made = await here.ctx.api.createBoardLink(here.t.id, tr("box.code_label"));
-      return client.hallAction("add_code", { code: made.code });
-    });
-    setMaking(false);
-  }
-
-  return (
-    <Sheet title={tr("box.tools")} onClose={props.onClose}>
-      <div id="box-tools-sheet">
-        {props.note}
-
-        <h3>{tr("box.openpairings")}</h3>
-        {props.tournament && !props.tournament.t.read_only && props.tournament.t.can.includes("settings") && (
-          <button type="button" class="btn primary block" id="box-link-tournament" disabled={props.busy || making} onClick={linkThisTournament}>
-            {tr("box.link_tournament", { name: props.tournament.t.name })}
-          </button>
-        )}
-        <form
-          class="form"
-          id="box-code-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            sendCode(code.trim());
-          }}
-        >
-          <label for="box-code">{tr("box.code_field")}</label>
-          <input id="box-code" type="password" autocomplete="off" value={code} onInput={(e) => setCode((e.target as HTMLInputElement).value)} />
-          <button type="submit" class="btn block" id="box-code-send" disabled={props.busy || !code.trim()}>
-            {tr("box.code_send")}
-          </button>
-        </form>
-        {native && (
-          <button type="button" class="btn block" id="box-code-scan" disabled={props.busy} onClick={scanCode}>
-            {tr("box.code_scan")}
-          </button>
-        )}
-
-        <h3>{tr("box.numbering")}</h3>
-        <form
-          class="form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const n = number(first);
-            if (n) act(() => client.hallAction("number_in_order", { first: n, tournament: state.tournaments[0]?.id }));
-          }}
-        >
-          <label for="box-first">{tr("box.first_table")}</label>
-          <input id="box-first" inputMode="numeric" value={first} onInput={(e) => setFirst((e.target as HTMLInputElement).value)} />
-          <p class="fine">{tr("box.in_order_text")}</p>
-          <button type="submit" class="btn block" id="box-in-order" disabled={props.busy || !number(first)}>
-            {tr("box.in_order")}
-          </button>
-        </form>
-        <button type="button" class="btn block" id="box-clear-remaps" disabled={props.busy} onClick={() => act(() => client.hallAction("clear_remaps"))}>
-          {tr("box.clear_remaps")}
-        </button>
-
-        {boards.length > 1 && (
-          <>
-            <h3>{tr("box.swap_title")}</h3>
-            <input
-              type="search"
-              class="link-search"
-              id="box-swap-search"
-              placeholder={tr("box.swap_search")}
-              aria-label={tr("box.swap_search")}
-              value={swapQuery}
-              onInput={(e) => setSwapQuery((e.target as HTMLInputElement).value)}
-            />
-            <div class="form two">
-              {[
-                ["box-swap-a", a, setA] as const,
-                ["box-swap-b", b, setB] as const,
-              ].map(([id, value, set]) => {
-                const opts = boards.filter(
-                  (x) => String(x.id) === value || textMatches(swapQuery, [x.table, x.board_no, x.name, x.serial, x.white, x.black]),
-                );
-                return (
-                  <select key={id} id={id} aria-label={tr("box.swap_title")} value={value} onChange={(e) => set((e.target as HTMLSelectElement).value)}>
-                    <option value="">–</option>
-                    {opts.map((x) => (
-                      <option key={x.id} value={String(x.id)}>
-                        {boardTitle(x)}
-                      </option>
-                    ))}
-                  </select>
-                );
-              })}
-            </div>
-            <button type="button" class="btn block" id="box-swap" disabled={props.busy || !a || !b || a === b} onClick={() => act(() => client.hallAction("swap", { a: Number(a), b: Number(b) }))}>
-              {tr("box.swap")}
-            </button>
-          </>
-        )}
-
-        {state.tournaments.length > 0 && (
-          <>
-            <h3>{tr("box.range_title")}</h3>
-            <form
-              class="form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const from = number(range.from);
-                const to = number(range.to);
-                act(() => client.tournamentAction(Number(range.tournament), "assign_tables", { from, to: to ?? from }));
-              }}
-            >
-              <select id="box-range-t" aria-label={tr("box.range_title")} value={range.tournament} onChange={(e) => setRange({ ...range, tournament: (e.target as HTMLSelectElement).value })}>
-                {state.tournaments.map((t) => (
-                  <option key={t.id} value={String(t.id)}>
-                    {t.name || tr("box.own_tournament")}
-                  </option>
-                ))}
-              </select>
-              <div class="two">
-                <input id="box-range-from" inputMode="numeric" placeholder={tr("box.from")} aria-label={tr("box.from")} value={range.from} onInput={(e) => setRange({ ...range, from: (e.target as HTMLInputElement).value })} />
-                <input id="box-range-to" inputMode="numeric" placeholder={tr("box.to")} aria-label={tr("box.to")} value={range.to} onInput={(e) => setRange({ ...range, to: (e.target as HTMLInputElement).value })} />
-              </div>
-              <p class="fine">{tr("box.range_text")}</p>
-              <button type="submit" class="btn block" id="box-range" disabled={props.busy || (range.from.trim() !== "" && !number(range.from))}>
-                {tr("box.range_set")}
-              </button>
-            </form>
-          </>
-        )}
-
-        {state.may.add_boards && (
-          <>
-            <h3>{tr("box.add_title")}</h3>
-            {portError && <Notice kind="error">{portError}</Notice>}
-            {!ports && !portError && <Loading />}
-            {ports && ports.ports.length === 0 && <p class="fine">{ports.serial ? tr("box.no_ports") : tr("box.no_serial")}</p>}
-            {ports && ports.ports.length > 0 && (
-              <ul class="list compact" id="box-ports">
-                {ports.ports.map((p) => (
-                  <li key={p.port} class="row">
-                    <span class="row-main static">
-                      <span class="row-title">{p.port}</span>
-                      <span class="row-sub">{p.used_by ? tr("box.port_used", { name: p.used_by }) : p.description}</span>
-                    </span>
-                    {!p.used_by && (
-                      <button
-                        type="button"
-                        class="chip"
-                        disabled={props.busy}
-                        onClick={async () => {
-                          await act(() => client.hallAction("add_board", { port: p.port }));
-                          client.ports().then(setPorts, () => undefined);
-                        }}
-                      >
-                        {tr("box.add")}
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-        <p class="fine">{tr("box.web_only")}</p>
-      </div>
-    </Sheet>
   );
 }

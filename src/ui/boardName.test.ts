@@ -31,7 +31,7 @@ describe("what a board is called", () => {
 
   it("starts a question with a capital, in Dutch too", async () => {
     await speak("nl");
-    const asked = tr("box.ask.delete.title", { name: boardInQuestion({ table: 1, name: "Bord 3" }) });
-    expect(capital(asked)).toBe("Het bord op tafel 1 verwijderen?");
+    const asked = tr("box.ask.unlink.title", { name: boardInQuestion({ table: 1, name: "Bord 3" }) });
+    expect(capital(asked)).toBe("Het bord op tafel 1 ontkoppelen?");
   });
 });

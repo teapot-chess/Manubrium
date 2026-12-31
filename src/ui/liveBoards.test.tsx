@@ -453,18 +453,17 @@ describe("a board's sheet", () => {
     await waitFor(() => expect(api.sendBoardCommand).toHaveBeenCalledWith(7, expect.objectContaining({ kind: "link", args: { round: 3, board_no: 6 } })));
   });
 
-  it("asks before unlinking or restarting, and re-reads at once", async () => {
+  it("asks before unlinking, and re-reads at once", async () => {
     const api = fakeApi(live([table()]));
     await sheet(api);
     fireEvent.click(await el("#cmd-unlink"));
     fireEvent.click(await el("#live-confirm-yes"));
     await waitFor(() => expect(api.sendBoardCommand).toHaveBeenLastCalledWith(7, expect.objectContaining({ kind: "unlink", args: {} })));
-    fireEvent.click(await el("#cmd-restart"));
-    fireEvent.click(await el("#live-confirm-yes"));
-    await waitFor(() => expect(api.sendBoardCommand).toHaveBeenLastCalledWith(7, expect.objectContaining({ kind: "restart" })));
     fireEvent.click(await el("#cmd-resync"));
     await waitFor(() => expect(api.sendBoardCommand).toHaveBeenLastCalledWith(7, expect.objectContaining({ kind: "resync" })));
-    expect(api.sendBoardCommand).toHaveBeenCalledTimes(3);
+    expect(api.sendBoardCommand).toHaveBeenCalledTimes(2);
+    // The board's connection is the box's own page's business.
+    expect(document.querySelector("#cmd-restart")).toBeNull();
   });
 
   it("shows where each command stands, in the box's words mapped to sentences", async () => {

@@ -1,5 +1,6 @@
 // One board of the hall box: what it shows, what is wrong with it, and every
-// tool of the box's own board page that makes sense in a hand. Each tool is
+// tool of the box's own board page that is the arbiter's. The board itself
+// (its number, its name, its connection) is set up on that page. Each tool is
 // one request to the box, which checks it as it checks its own buttons.
 //
 // Anything about a game carries `game_no`, the game on screen: the box
@@ -26,7 +27,7 @@ const say = (e: unknown) => (e instanceof OfflineError ? e.message : describeErr
 
 const RESULTS = ["1-0", "1/2-1/2", "0-1", "*"];
 
-type Panel = "link" | "table" | "rename" | "type" | "fen" | "move" | null;
+type Panel = "link" | "type" | "fen" | "move" | null;
 
 interface Ask {
   /** `box.ask.<key>.title/text/yes` */
@@ -455,16 +456,8 @@ export function BoxBoardSheet(props: {
             <div class="live-actions">
               {tool("box-link", linked ? "live.relink" : "live.link", () => setPanel("link"))}
               {linked && tool("box-unlink", "live.unlink", () => confirm("unlink", "unlink", {}, { name: boardInQuestion(b) }, "board"), true)}
-              {tool("box-table", "box.table_number", () => setPanel("table"))}
               {b.table !== null && tool("box-back-to-table", "box.back_to_table", () => own("back_to_table"))}
               {tool("box-flip", "box.flip", () => own("flip"))}
-              {tool("box-rename", "box.rename", () => setPanel("rename"))}
-              {b.enabled
-                ? tool("box-disable", "box.disable", () => confirm("disable", "enable", { on: false }, { name: boardInQuestion(b) }, "board"), true)
-                : tool("box-enable", "box.enable", () => own("enable", { on: true }))}
-              {b.enabled && tool("box-restart", "live.restart", () => confirm("restart", "restart", {}, { name: boardInQuestion(b) }, "board"), true)}
-              {b.driver === "dgt_serial" && tool("box-loop", "box.read_as_loop", () => own("read_as_loop"))}
-              {tool("box-delete", "box.delete", () => confirm("delete", "delete", {}, { name: boardInQuestion(b) }, "board"), true)}
             </div>
           </>
         )}
@@ -472,35 +465,6 @@ export function BoxBoardSheet(props: {
 
       {panel === "link" && <LinkPanel tournament={tournament} onClose={() => setPanel(null)} onPick={(p) => link(p, tournament!.round ?? 1, false)} />}
 
-      {panel === "table" && (
-        <FieldPanel
-          id="box-table-form"
-          title={tr("box.table_number")}
-          label={tr("box.table_label")}
-          initial={b.table === null ? "" : String(b.table)}
-          numeric
-          valid={(v) => v === "" || (/^\d{1,4}$/.test(v) && Number(v) >= 1)}
-          onClose={() => setPanel(null)}
-          onSend={(v) => {
-            setPanel(null);
-            own("table", { table_no: v === "" ? null : Number(v) });
-          }}
-        />
-      )}
-      {panel === "rename" && (
-        <FieldPanel
-          id="box-rename-form"
-          title={tr("box.rename")}
-          label={tr("box.name_label")}
-          initial={b.name}
-          valid={(v) => v.length >= 1 && v.length <= 60}
-          onClose={() => setPanel(null)}
-          onSend={(v) => {
-            setPanel(null);
-            own("rename", { name: v });
-          }}
-        />
-      )}
       {panel === "type" && (
         <FieldPanel
           id="box-type-form"
@@ -671,7 +635,6 @@ function FieldPanel(props: {
   title: string;
   label: string;
   initial: string;
-  numeric?: boolean;
   valid: (value: string) => boolean;
   onClose: () => void;
   onSend: (value: string) => void;
@@ -692,7 +655,6 @@ function FieldPanel(props: {
         <input
           id={`${props.id}-field`}
           value={value}
-          inputMode={props.numeric ? "numeric" : undefined}
           autocomplete="off"
           autocapitalize="off"
           spellcheck={false}

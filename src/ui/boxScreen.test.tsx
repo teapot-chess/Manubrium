@@ -1,16 +1,14 @@
 // @vitest-environment happy-dom
 //
-// The hall box on the phone, against a fake box: getting in, numbering by
-// touch, a board's tools, and what an older box gets.
+// The hall box on the phone, against a fake box: getting in, the hall,
+// a board's tools, and what an older box gets.
 
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BOX_KEY, type BoxBoard, type BoxState } from "../box";
-import type { Tournament } from "../api";
 import { goBack, resetBack } from "../back";
 import { saveLanguage } from "../i18n";
 import type { Foreground } from "../poll";
-import type { Ctx } from "./App";
 import { BoxScreen } from "./BoxScreen";
 import { fastHolds, hold, slowHolds } from "./holdTestkit";
 
@@ -54,9 +52,8 @@ function hall(extra: Partial<BoxState> = {}): BoxState {
         changes: [], checks: [],
       },
     ],
-    walk: null,
     last_touch: null,
-    may: { change: true, add_boards: true },
+    may: { change: true },
     ...extra,
   };
 }
@@ -73,8 +70,6 @@ function fakeBox(answers: Record<string, () => [number, unknown]> = {}, state: (
         ? [200, { api: 1, app: "alnasl", name: "Hall box", version: "0.33.0", sign_in: "pin" }]
         : key === "POST /session"
           ? [201, { token: "tok" }]
-          : key === "GET /ports"
-            ? [200, { serial: true, ports: [] }]
           : key === "GET /state"
             ? [200, state()]
             : key === "GET /boards/3"
@@ -191,46 +186,33 @@ describe("saved boxes", () => {
 });
 
 describe("the hall", () => {
-  it("starts numbering by touch", async () => {
+  it("is the arbiter's: setting the boards up is left to the box's web page", async () => {
     signedIn();
-    const box = fakeBox();
+    fakeBox();
     open();
-    fireEvent.click(await el("#box-walk-open"));
-    fireEvent.input(await el("#box-walk-first"), { target: { value: "7" } });
-    fireEvent.click(document.querySelector("#box-walk-start")!);
-    await waitFor(() => expect(box.sent).toContainEqual(["POST /hall/walk", { do: "start", first: 7 }]));
+    expect((await el("#box-web")).getAttribute("href")).toBe(BASE);
+    fireEvent.click(await el("#box-board-3"));
+    await el("#box-flip");
+    await el("#box-link");
+    await el("#box-result-1_0");
+    for (const id of ["#box-walk-open", "#box-tools", "#box-table", "#box-rename", "#box-disable", "#box-restart", "#box-delete"]) expect(document.querySelector(id)).toBeNull();
   });
 
-  it("makes a code for the tournament on screen and hands it to the box", async () => {
+  it("lights the touched board", async () => {
     signedIn();
-    const box = fakeBox({ "POST /hall/add_code": () => [200, { ok: true, tournaments: ["Open"] }] });
-    const createBoardLink = vi.fn(async () => ({ link: {}, code: "oplt_once" }));
-    const ctx = { api: { createBoardLink } } as unknown as Ctx;
-    const t = { id: 7, name: "Hall Open", can: ["settings"], read_only: false } as unknown as Tournament;
-    render(<BoxScreen onClose={() => undefined} foreground={still} tournament={{ ctx, t }} />);
-    fireEvent.click(await el("#box-tools"));
-    fireEvent.click(await el("#box-link-tournament"));
-    await waitFor(() => expect(box.sent).toContainEqual(["POST /hall/add_code", { code: "oplt_once" }]));
-    expect(createBoardLink).toHaveBeenCalledWith(7, "Hall box");
-  });
-
-  it("shows the next number of a run, and lights the touched board", async () => {
-    signedIn();
-    fakeBox({}, () =>
-      hall({ walk: { next: 8, first: 7, total: 2, skipped: [], done: [{ board_id: 3, table: 7, name: "Window", serial: null }] }, last_touch: { board_id: 3, ms_ago: 100 } }),
-    );
+    fakeBox({}, () => hall({ last_touch: { board_id: 3, ms_ago: 100 } }));
     open();
-    expect((await el("#box-walk-next")).textContent).toBe("8");
+    await el("#box-board-3");
     expect(document.querySelector(".row.box-touched #box-board-3")).not.toBeNull();
   });
 
   it("only shows, to a sign-in that may not change", async () => {
     signedIn();
-    fakeBox({}, () => hall({ may: { change: false, add_boards: false } }));
+    fakeBox({}, () => hall({ may: { change: false } }));
     open();
     fireEvent.click(await el("#box-board-3"));
     await el("#box-moves");
-    for (const id of ["#box-walk-open", "#box-tools", "#box-flip", "#box-t-17-next"]) expect(document.querySelector(id)).toBeNull();
+    for (const id of ["#box-flip", "#box-link", "#box-t-17-next"]) expect(document.querySelector(id)).toBeNull();
   });
 
   it("ends a game at a move after asking, and puts the moves back", async () => {
@@ -333,7 +315,7 @@ describe("the hall", () => {
     expect(same).toEqual(["Ng82×"]);
   });
 
-  it("filters boards with SectorBar, toggles Mosaic view, surfaces clock_check & last_seen, searches link/swap pickers, and toggles Sensors/Game raw_fen", async () => {
+  it("filters boards with SectorBar, toggles Mosaic view, surfaces clock_check & last_seen, searches the link picker, and toggles Sensors/Game raw_fen", async () => {
     const rawFen = "rnbqkbnr/pppppppp/8/8/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 1";
     const b1 = board({
       id: 3,
@@ -426,13 +408,5 @@ describe("the hall", () => {
     await waitFor(() => expect(document.querySelector("#box-link-4")).toBeNull());
     expect(document.querySelector("#box-link-5")).not.toBeNull();
     goBack();
-
-    // Close board sheet and check ToolsSheet swap search.
-    goBack();
-    fireEvent.click(await el("#box-tools"));
-    fireEvent.input(await el("#box-swap-search"), { target: { value: "Door" } });
-    const opts = [...document.querySelectorAll("#box-swap-a option")].map((o) => o.textContent);
-    expect(opts).toContain("Table 20 · Door");
-    expect(opts).not.toContain("Table 1 · Window");
   });
 });

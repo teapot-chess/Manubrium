@@ -1,11 +1,14 @@
 // The hall box itself (Alnasl), reached directly on the hall's network.
 //
 // Live board control through OpenPairings (LiveBoards.tsx) covers what
-// travels as a command to a box that calls in. Setting a hall up does not:
-// numbering by touch, table numbers, "which board is this?", the round and
-// most repairs happen on the box. This talks to the box's phone API,
+// travels as a command to a box that calls in. "Which board is this?", the
+// round and most repairs do not: they happen on the box. This talks to the box's phone API,
 // `/api/phone/v1` (Alnasl's docs/phone-api.md). An Alnasl without it
 // answers 404, and the app says so and offers the box's own web page.
+//
+// The app is for the arbiter. What the box offers for setting boards up
+// (`/ports`, `/hall/...`, a board's number, name and connection) is left to
+// that web page on purpose.
 //
 // The rule for plain http is the one of src/link.ts: only to an address
 // that cannot leave the building. The PIN is sent once, to the box, and is
@@ -151,20 +154,11 @@ export interface BoxTournament {
   checks: { level: string; tone: string; text: string; board_id: number | null }[];
 }
 
-export interface BoxWalk {
-  next: number;
-  first: number;
-  total: number;
-  skipped: number[];
-  done: { board_id: number; table: number; name: string; serial: string | null }[];
-}
-
 export interface BoxState {
   boards: BoxBoard[];
   tournaments: BoxTournament[];
-  walk: BoxWalk | null;
   last_touch: { board_id: number; ms_ago: number } | null;
-  may: { change: boolean; add_boards: boolean };
+  may: { change: boolean };
 }
 
 export interface BoxAnswer {
@@ -181,11 +175,6 @@ export interface BoxAlternatives {
   to: number;
   current: string[];
   options: string[][];
-}
-
-export interface BoxPorts {
-  serial: boolean;
-  ports: { port: string; description: string; used_by: string | null }[];
 }
 
 export class BoxError extends Error {
@@ -211,10 +200,8 @@ export interface BoxClient {
   state(): Promise<BoxState>;
   board(id: number): Promise<BoxBoardDetail>;
   alternatives(id: number, ply: number): Promise<BoxAlternatives>;
-  ports(): Promise<BoxPorts>;
   boardAction(id: number, action: string, body?: Record<string, unknown>): Promise<BoxAnswer>;
   tournamentAction(id: number, action: string, body?: Record<string, unknown>): Promise<BoxAnswer>;
-  hallAction(action: string, body?: Record<string, unknown>): Promise<BoxAnswer>;
 }
 
 /** The sentence for a refusal: the box's own where it has one, else this app's. */
@@ -293,10 +280,8 @@ export function boxClient(base: string, token: string | null, fetchImpl: FetchLi
     state: () => call("GET", "/state"),
     board: (id) => call("GET", `/boards/${id}`),
     alternatives: (id, ply) => call("GET", `/boards/${id}/alternatives?ply=${ply}`),
-    ports: () => call("GET", "/ports"),
     boardAction: (id, action, body) => call("POST", `/boards/${id}/${action}`, body),
     tournamentAction: (id, action, body) => call("POST", `/tournaments/${id}/${action}`, body),
-    hallAction: (action, body) => call("POST", `/hall/${action}`, body),
   };
 }
 

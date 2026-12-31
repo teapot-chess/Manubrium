@@ -372,8 +372,8 @@ while looked at).
 *Live boards* goes through OpenPairings and covers what travels as a command
 to a box that calls in. *Connect to the hall box* talks to the Alnasl box
 itself, over the hall's network, through its phone API (`/api/phone/v1`,
-described in Alnasl's `docs/phone-api.md`): setting up the hall, numbering by
-touch, linking, rounds and repairs. The screen is `src/ui/BoxScreen.tsx` and
+described in Alnasl's `docs/phone-api.md`): which board needs somebody,
+linking, results, rounds and repairs. The screen is `src/ui/BoxScreen.tsx` and
 `src/ui/BoxBoard.tsx`.
 
 - The address comes from the QR code on the box's Setup page, from an
@@ -390,7 +390,9 @@ touch, linking, rounds and repairs. The screen is `src/ui/BoxScreen.tsx` and
 - Polled every 2 seconds while the screen is open and in front.
 - An Alnasl without the phone API answers 404; the app says so and links to
   the box's web page.
-- Left to the box's web page: network access, PIN, updates, accounts and
+- The app is for the arbiter. Left to the box's web page, one button away:
+  adding, numbering, naming, swapping and restarting boards, the board code
+  that links the box to OpenPairings, network access, PIN, updates, accounts and
   halls, bridges, spare box, recordings, outbox, fair play, PGN, deleting
   games.
 
