@@ -1,5 +1,5 @@
 // The screen stays on while a screen that asks for it is up: the boards, the
-// hall box, numbering by touch. An arbiter walking between tables is looking
+// hall box. An arbiter walking between tables is looking
 // at the phone and not touching it, which is exactly what a phone takes for
 // having been put down.
 //

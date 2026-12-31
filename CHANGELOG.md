@@ -3,6 +3,10 @@
 What changed in Manubrium, newest first. The server side of each change is in
 OpenPairings' own changelog.
 
+## 1.12.0 - 2026-12-31
+
+- [Change] **The hall box is for the arbiter.** The app could also add boards, number them, swap them, rename them, restart them and hand the box its board code. That is setting up a hall, and it sat between the arbiter and the board with the problem. It is gone from the phone: the box's own web page does all of it, and a button at the bottom of the screen opens it. What stays is the arbiter's work: which board needs somebody, linking, results, the round, and repairing a game. *Restart driver* left *Live boards* for the same reason.
+
 ## 1.11.0 - 2026-12-30
 
 - [Fix] **The sensors show the board as it stands.** After an illegal move, *Sensors* on a board of the hall kept showing the position from before it: the app only asked again when the game moved on, and an illegal move is precisely the one that doesn't. When a board is out of sync, the squares that differ are now outlined on the game as well, as Alnasl does.

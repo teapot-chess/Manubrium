@@ -19,11 +19,6 @@
 .box-checks li.warn { background: var(--warn-soft); }
 .box-checks li.bad, .box-checks li.error { background: var(--danger-soft); color: var(--danger); }
 
-.box-walk { text-align: center; background: var(--accent-soft); border-radius: var(--radius); padding: 12px 14px; margin: 8px 0; }
-.box-walk-next { display: flex; flex-direction: column; margin: 4px 0; }
-.box-walk-next strong { font-size: 72px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.box-walk-last { font-weight: 600; animation: rise 200ms ease-out; }
-
 .live-list .row.box-touched { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent); }
 
 .box-ply {

@@ -144,7 +144,7 @@ export function BoardLinks(props: { ctx: Ctx; t: Tournament; boardsTab?: boolean
         </button>
       )}
       <p class="fine">{tr("boards.fine")}</p>
-      <BoxEntry tournament={{ ctx, t }} />
+      <BoxEntry />
 
       {making && (
         <Sheet title={tr("boards.connect")} onClose={() => setMaking(false)}>

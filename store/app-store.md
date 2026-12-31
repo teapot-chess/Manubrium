@@ -35,7 +35,7 @@ HOLD TO ENTER
 A result is entered by holding its button for a second, with a tap from the phone when it locks. A pocket, an elbow or a brushed screen enters nothing.
 
 HALL BOARDS
-With Alnasl in the hall, what each electronic board saw sits small beside its pairing, in red when it disagrees with the result entered. A board never enters a result; the arbiter does. On the hall's network the phone also works the Alnasl box itself: number the boards by touching them, link them to pairings, follow the round and repair a game.
+With Alnasl in the hall, what each electronic board saw sits small beside its pairing, in red when it disagrees with the result entered. A board never enters a result; the arbiter does. On the hall's network the phone also works the Alnasl box itself: see which board needs you, link boards to pairings, follow the round and repair a game.
 
 HALL APPS
 See which print stations and announcers are online, reprint the round, start the countdown, or announce something without walking to the other end of the hall. It needs the server; a station that is off stays off, and the app says so.
@@ -99,6 +99,12 @@ On a board of the hall's Alnasl box, the sensors now follow the board after an i
 
 **Wat is er nieuw** (1.11.0, NL):
 Bij een bord van het Alnasl-kastje van de zaal volgen de sensoren het bord nu ook na een onreglementaire zet, en de velden die verschillen zijn omlijnd op de partij. Een stelling die drie of vijf keer voorkwam, of vijftig en vijfenzeventig zetten zonder vooruitgang, zie je met de zetten waarop de telling steunt (Alnasl 0.46.0 of nieuwer).
+
+**What's new** (1.12.0):
+The hall box screen is for the arbiter: the boards that need you, linking, results, the round and repairs. Setting the boards up (adding, numbering, naming, connecting) is done on the box's own web page, one button away.
+
+**Wat is er nieuw** (1.12.0, NL):
+Het scherm van het zaalkastje is er voor de arbiter: de borden die aandacht vragen, koppelen, uitslagen, de ronde en herstellen. De borden inrichten (toevoegen, nummeren, een naam geven, verbinden) doe je op de webpagina van het kastje, één knop verder.
 
 **Support URL:** https://pairings.cloud/help
 **Marketing URL:** https://pairings.cloud

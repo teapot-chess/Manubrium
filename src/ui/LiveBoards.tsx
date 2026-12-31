@@ -836,9 +836,6 @@ function BoardSheet(props: {
               <button type="button" class="btn danger" id="cmd-finish" disabled={busy} onClick={() => setPanel("finish")}>
                 {tr("live.finish")}
               </button>
-              <button type="button" class="btn danger" id="cmd-restart" disabled={busy} onClick={() => confirm("restart", box("restart"), { name: boardInQuestion(x) })}>
-                {tr("live.restart")}
-              </button>
             </div>
             {pending.length > 0 && <p class="fine">{tr("live.pending_hint")}</p>}
           </>

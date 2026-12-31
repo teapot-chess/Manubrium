@@ -74,8 +74,7 @@ box you sign in to it keeps the address, the box's name, your own name for
 it and the token the box answers, only in the iOS Keychain or the Android
 Keystore, until you forget that box. Forget deletes the token; a box also
 stops accepting it after 30 days or when its PIN changes. The app then
-sends the box what you do on that screen. A board code for your tournament goes from your
-OpenPairings server to the box when you ask for that. The box is a
+sends the box what you do on that screen. The box is a
 device of the organiser's, and nothing sent to it passes through us.
 
 ## What the app sends to a server
@@ -129,7 +128,7 @@ token worthless; a server that hears so from Apple or Google deletes it.
 ## Camera and photos
 
 The camera is used to scan the QR code that connects the app to a server
-or to the hall box (and a board code to hand to that box),
+or to the hall box,
 to scan the code on a result slip, a place card or a team match slip so
 the right board or match opens, and, when you choose, to photograph an
 incident (a scoresheet, a clock) for the arbiter's log.

@@ -263,7 +263,7 @@ export function MoreScreen(props: {
             </button>
           )}
           {liveBoards && <LiveBoardsScreen ctx={ctx} t={t} onClose={() => setLiveBoards(false)} />}
-          <BoxEntry tournament={{ ctx, t }} />
+          <BoxEntry />
         </Fold>
       )}
 
